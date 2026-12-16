@@ -72,12 +72,12 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   })
 
   // =========================================================================
-  // 1. B1F CIRCULAR CONCOURSE WITH CENTRAL LIGHTWELL CUTOUT
+  // 1. B1F CIRCULAR CONCOURSE + OPEN STAIRWELLS + 4 EXTENDING WINGS
   // =========================================================================
   const concourseShape = new THREE.Shape()
   concourseShape.absarc(0, 0, ATRIUM_RADIUS + 2, 0, Math.PI * 2, false)
 
-  // Cutout for the central B2F Glass Tunnel lightwell (in shape space: x -> X, y -> -Z)
+  // Cutout for the central B2F Glass Tunnel lightwell (in shape space: sy = -Z)
   const hole = new THREE.Path()
   hole.moveTo(-LIGHTWELL_HALF_X, -LIGHTWELL_HALF_Z)
   hole.lineTo(LIGHTWELL_HALF_X, -LIGHTWELL_HALF_Z)
@@ -85,6 +85,23 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   hole.lineTo(-LIGHTWELL_HALF_X, LIGHTWELL_HALF_Z)
   hole.closePath()
   concourseShape.holes.push(hole)
+
+  // Open stairwell/escalator cutouts so stairs down to B2F are clearly visible from B1F
+  const westStairHole = new THREE.Path()
+  westStairHole.moveTo(WEST_RAMP.xMin, -WEST_RAMP.zBot)
+  westStairHole.lineTo(WEST_RAMP.xMax, -WEST_RAMP.zBot)
+  westStairHole.lineTo(WEST_RAMP.xMax, -WEST_RAMP.zTop)
+  westStairHole.lineTo(WEST_RAMP.xMin, -WEST_RAMP.zTop)
+  westStairHole.closePath()
+  concourseShape.holes.push(westStairHole)
+
+  const eastStairHole = new THREE.Path()
+  eastStairHole.moveTo(EAST_RAMP.xMin, -EAST_RAMP.zTop)
+  eastStairHole.lineTo(EAST_RAMP.xMax, -EAST_RAMP.zTop)
+  eastStairHole.lineTo(EAST_RAMP.xMax, -EAST_RAMP.zBot)
+  eastStairHole.lineTo(EAST_RAMP.xMin, -EAST_RAMP.zBot)
+  eastStairHole.closePath()
+  concourseShape.holes.push(eastStairHole)
 
   const b1fGeo = new THREE.ExtrudeGeometry(concourseShape, {
     depth: 0.45,
@@ -102,20 +119,29 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   b1fFloor.receiveShadow = true
   group.add(b1fFloor)
 
-  // Outer Atrium Cylindrical Perimeter Wall (white enamel panels)
-  const outerWall = new THREE.Mesh(
-    new THREE.CylinderGeometry(ATRIUM_RADIUS + 0.6, ATRIUM_RADIUS + 0.6, DOME_BASE_Y + 0.6, 64, 1, true),
-    new THREE.MeshStandardMaterial({
-      map: steelTex,
-      color: is2126 ? 0x585e56 : 0xebeff3,
-      roughness: is2126 ? 0.85 : 0.36,
-      metalness: 0.14,
-      side: THREE.BackSide,
-    })
-  )
-  outerWall.position.y = (DOME_BASE_Y + 0.6) / 2
-  outerWall.receiveShadow = true
-  group.add(outerWall)
+  // Outer Atrium Quadrant Perimeter Walls (leaving 4 wide openings for N/S/E/W concourse wings)
+  const outerWallMat = new THREE.MeshStandardMaterial({
+    map: steelTex,
+    color: is2126 ? 0x585e56 : 0xe3e7ec,
+    roughness: is2126 ? 0.85 : 0.4,
+    metalness: 0.14,
+    side: THREE.BackSide,
+  })
+  const quadArcs: [number, number][] = [
+    [0.42, 0.78], // SE quadrant
+    [Math.PI / 2 + 0.38, 0.78], // SW quadrant
+    [Math.PI + 0.42, 0.78], // NW quadrant
+    [Math.PI * 1.5 + 0.38, 0.78], // NE quadrant
+  ]
+  for (const [thetaStart, thetaLen] of quadArcs) {
+    const arcWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(ATRIUM_RADIUS + 0.6, ATRIUM_RADIUS + 0.6, DOME_BASE_Y + 0.6, 20, 1, true, thetaStart, thetaLen),
+      outerWallMat
+    )
+    arcWall.position.y = (DOME_BASE_Y + 0.6) / 2
+    arcWall.receiveShadow = true
+    group.add(arcWall)
+  }
 
   // Real Gangxia North Mezzanine Street-Crossing Gallery Ring (at Y = 3.35m)
   const mezzRadius = ATRIUM_RADIUS - 0.55
@@ -138,26 +164,161 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   mezzRail.position.y = 4.62
   group.add(mezzRail)
 
-  // Perimeter glowing architectural cove strips & warm downlight ring (2026)
+  // Perimeter glowing architectural cove strips (2026)
   if (!is2126) {
     const coveStrip = new THREE.Mesh(
-      new THREE.TorusGeometry(ATRIUM_RADIUS + 0.15, 0.08, 8, 96),
-      new THREE.MeshBasicMaterial({ color: 0xfff4e0 })
+      new THREE.TorusGeometry(ATRIUM_RADIUS + 0.15, 0.07, 8, 96),
+      new THREE.MeshBasicMaterial({ color: 0xffe8c2 })
     )
     coveStrip.rotation.x = Math.PI / 2
     coveStrip.position.y = DOME_BASE_Y - 0.22
     group.add(coveStrip)
 
     const mezzLed = new THREE.Mesh(
-      new THREE.TorusGeometry(mezzRadius + 0.05, 0.05, 8, 96),
-      new THREE.MeshBasicMaterial({ color: 0xfff2d8 })
+      new THREE.TorusGeometry(mezzRadius + 0.05, 0.045, 8, 96),
+      new THREE.MeshBasicMaterial({ color: 0xffe8c2 })
     )
     mezzLed.rotation.x = Math.PI / 2
     mezzLed.position.y = 3.12
     group.add(mezzLed)
   }
 
-  // Fare gate arrays (自动检票闸机) on West & East concourse wings
+  // =========================================================================
+  // 1B. EXTENDING CONCOURSE WINGS (City Hub West/East, North Exits, South Corridor)
+  // =========================================================================
+  const wingCeilMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x52564e : 0xd6dbe0,
+    roughness: 0.55,
+    metalness: 0.15,
+  })
+  const shopGlowMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x1a1e1a : 0xfff3dc,
+    emissive: is2126 ? 0x050705 : 0xffe4b5,
+    emissiveIntensity: is2126 ? 0.06 : 0.55,
+    roughness: 0.2,
+  })
+
+  const buildWing = (
+    axis: 'x' | 'z',
+    dir: 1 | -1,
+    startDist: number,
+    endDist: number,
+    halfWidth: number,
+    title: string,
+    sub: string,
+    hasShops: boolean
+  ) => {
+    const len = endDist - startDist
+    const mid = dir * (startDist + len / 2)
+    const wing = new THREE.Group()
+
+    // Wing granite floor
+    const wFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(axis === 'x' ? len : halfWidth * 2, 0.45, axis === 'z' ? len : halfWidth * 2),
+      floorMat
+    )
+    wFloor.position.set(axis === 'x' ? mid : 0, B1F_Y - 0.225, axis === 'z' ? mid : 0)
+    wFloor.receiveShadow = true
+    wing.add(wFloor)
+
+    // Wing ceiling slab (height 5.8m)
+    const wCeil = new THREE.Mesh(
+      new THREE.BoxGeometry(axis === 'x' ? len : halfWidth * 2, 0.3, axis === 'z' ? len : halfWidth * 2),
+      wingCeilMat
+    )
+    wCeil.position.set(axis === 'x' ? mid : 0, 5.95, axis === 'z' ? mid : 0)
+    wing.add(wCeil)
+
+    // Continuous architectural ceiling louver baffles + linear LED strips
+    for (let d = startDist + 2; d < endDist; d += 2.2) {
+      const baffle = new THREE.Mesh(
+        new THREE.BoxGeometry(axis === 'x' ? 0.12 : halfWidth * 1.9, 0.36, axis === 'z' ? 0.12 : halfWidth * 1.9),
+        wallMat
+      )
+      baffle.position.set(axis === 'x' ? dir * d : 0, 5.62, axis === 'z' ? dir * d : 0)
+      wing.add(baffle)
+    }
+    if (!is2126) {
+      for (const offset of [-halfWidth * 0.45, halfWidth * 0.45]) {
+        const strip = new THREE.Mesh(
+          new THREE.BoxGeometry(axis === 'x' ? len - 1 : 0.14, 0.06, axis === 'z' ? len - 1 : 0.14),
+          new THREE.MeshBasicMaterial({ color: 0xfff0d4 })
+        )
+        strip.position.set(axis === 'x' ? mid : offset, 5.78, axis === 'z' ? mid : offset)
+        wing.add(strip)
+      }
+    }
+
+    // Side walls & illuminated City Hub commercial shopfronts
+    for (const s of [-1, 1]) {
+      const sideWall = new THREE.Mesh(
+        new THREE.BoxGeometry(axis === 'x' ? len : 0.4, 5.8, axis === 'z' ? len : 0.4),
+        wallMat
+      )
+      sideWall.position.set(
+        axis === 'x' ? mid : s * (halfWidth + 0.2),
+        2.9,
+        axis === 'z' ? mid : s * (halfWidth + 0.2)
+      )
+      wing.add(sideWall)
+
+      if (hasShops) {
+        for (let d = startDist + 4; d < endDist - 4; d += 7.5) {
+          const shop = new THREE.Mesh(
+            new THREE.BoxGeometry(axis === 'x' ? 5.2 : 0.12, 3.2, axis === 'z' ? 5.2 : 0.12),
+            shopGlowMat
+          )
+          shop.position.set(
+            axis === 'x' ? dir * d : s * (halfWidth - 0.04),
+            1.65,
+            axis === 'z' ? dir * d : s * (halfWidth - 0.04)
+          )
+          wing.add(shop)
+        }
+      }
+    }
+
+    // End wall + backlit directional portal sign
+    const endWall = new THREE.Mesh(
+      new THREE.BoxGeometry(axis === 'x' ? 0.5 : halfWidth * 2 + 0.8, 5.8, axis === 'z' ? 0.5 : halfWidth * 2 + 0.8),
+      wallMat
+    )
+    endWall.position.set(axis === 'x' ? dir * (endDist + 0.25) : 0, 2.9, axis === 'z' ? dir * (endDist + 0.25) : 0)
+    wing.add(endWall)
+
+    const portalTex = createServiceSignTexture(title, sub, is2126)
+    const portalSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.2, 1.8),
+      new THREE.MeshStandardMaterial({
+        map: portalTex,
+        emissive: is2126 ? 0x0a0d0a : 0xffffff,
+        emissiveMap: portalTex,
+        emissiveIntensity: is2126 ? 0.08 : 0.72,
+      })
+    )
+    portalSign.position.set(
+      axis === 'x' ? dir * (endDist - 0.1) : 0,
+      3.5,
+      axis === 'z' ? dir * (endDist - 0.1) : 0
+    )
+    if (axis === 'x') portalSign.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2
+    else if (dir > 0) portalSign.rotation.y = Math.PI
+    wing.add(portalSign)
+
+    // Warm wing illumination
+    const wingLight = new THREE.PointLight(is2126 ? 0x7ea084 : 0xfff0d8, is2126 ? 10 : 24, 28, 1.5)
+    wingLight.position.set(axis === 'x' ? dir * (startDist + len * 0.55) : 0, 4.4, axis === 'z' ? dir * (startDist + len * 0.55) : 0)
+    wing.add(wingLight)
+
+    group.add(wing)
+  }
+
+  buildWing('x', -1, 24.5, 54, 9.4, '深圳之眼西区 · 商业街', 'CITY HUB WEST · EXITS 2-6 · LINES 11/14', true)
+  buildWing('x', 1, 24.5, 54, 9.4, '2号线 / 10号线换乘 · 东区', 'LINES 2/8 & 10 TRANSFER · EXITS 13-19', true)
+  buildWing('z', -1, 24.5, 46, 8.4, '北大厅 · 13-16号出入口', 'NORTH CONCOURSE · SHENNAN BLVD', false)
+  buildWing('z', 1, 24.5, 46, 8.4, '南连廊 · 通往岗厦站', 'SOUTH CORRIDOR · EXITS 8-11 · LINE 1', false)
+
+  // Fare gate arrays (自动检票闸机) positioned at the West & East concourse wing entrances
   const gateBodyMat = new THREE.MeshStandardMaterial({
     color: is2126 ? 0x454942 : 0xd0d6dc,
     roughness: is2126 ? 0.85 : 0.28,
@@ -169,9 +330,9 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     metalness: 0.3,
   })
   for (const side of [-1, 1]) {
-    const gx = side * 19.2
+    const gx = side * 26.5
     for (let i = -3; i <= 3; i++) {
-      const gz = i * 1.15
+      const gz = i * 1.18
       const gate = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.96, 0.24), gateBodyMat)
       gate.position.set(gx, 0.48, gz)
       gate.castShadow = true
@@ -381,11 +542,11 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   }
 
   // =========================================================================
-  // 3. ARCHITECTURAL STEPPED ESCALATOR GALLERIES (B1F <-> B2F)
+  // 3. VISIBLE OPEN-AIR STAIRCASES + PARALLEL ESCALATORS (B1F <-> B2F)
   // =========================================================================
   const brushedSteelMat = new THREE.MeshStandardMaterial({
-    color: is2126 ? 0x5b5f57 : 0xc8d0d8,
-    roughness: is2126 ? 0.85 : 0.26,
+    color: is2126 ? 0x5b5f57 : 0xb8c2cc,
+    roughness: is2126 ? 0.85 : 0.28,
     metalness: is2126 ? 0.35 : 0.78,
   })
   const stepMat = new THREE.MeshStandardMaterial({
@@ -393,8 +554,19 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     roughness: 0.65,
     metalness: 0.45,
   })
+  const stairStoneMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x5c6057 : 0xd6d1c7,
+    roughness: is2126 ? 0.88 : 0.35,
+    metalness: 0.06,
+  })
 
-  const buildRamp = (xMin: number, xMax: number, zTop: number, zBot: number) => {
+  const buildStairAndEscalatorBay = (
+    xMin: number,
+    xMax: number,
+    zTop: number,
+    zBot: number,
+    isWest: boolean
+  ) => {
     const cx = (xMin + xMax) / 2
     const dz = zBot - zTop
     const dy = B2F_Y - B1F_Y
@@ -403,59 +575,116 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     const pitch = Math.atan2(dy, horizLen)
     const dirZ = Math.sign(dz)
 
-    const rampGroup = new THREE.Group()
-    rampGroup.position.set(cx, (B1F_Y + B2F_Y) / 2, (zTop + zBot) / 2)
-    // Rotate so local +Z points down-slope along dirZ
-    rampGroup.rotation.x = dirZ > 0 ? -pitch : pitch
+    // B1F glass balustrades framing the open stairwell (outer side & bottom end; top end stays open for entry!)
+    const outerX = isWest ? xMin : xMax
+    addBalustrade(outerX, zTop, outerX, zBot)
+    addBalustrade(xMin, zBot, xMax, zBot)
 
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(RAMP_WIDTH, 0.35, slopeLen + 0.6), brushedSteelMat)
-    deck.position.y = -0.175
-    rampGroup.add(deck)
+    // Left half = Granite Walking Staircase (closer to central lightwell so clearly visible!)
+    // Right half = Parallel Stainless-Steel Escalator
+    const stairX = isWest ? cx + 1.32 : cx - 1.32
+    const escX = isWest ? cx - 1.25 : cx + 1.25
+    const stairW = 2.35
+    const escW = 2.2
 
-    // Stepped escalator treads along the slope (instanced for speed)
-    const treadCount = 34
-    const treadGeo = new THREE.BoxGeometry(RAMP_WIDTH - 0.36, 0.08, 0.42)
-    const treads = new THREE.InstancedMesh(treadGeo, stepMat, treadCount)
+    // 1) Real Stepped Granite Walking Staircase (28 horizontal steps + anti-slip nosing + handrails)
+    const stepCount = 28
+    const stepDepth = horizLen / stepCount
+    const stepRise = Math.abs(dy) / stepCount
+    const stepGeo = new THREE.BoxGeometry(stairW, stepRise + 0.08, stepDepth + 0.05)
+    const nosingGeo = new THREE.BoxGeometry(stairW - 0.04, 0.025, 0.06)
+    const stepsMesh = new THREE.InstancedMesh(stepGeo, stairStoneMat, stepCount)
+    const nosingMesh = new THREE.InstancedMesh(nosingGeo, tactileMat, stepCount)
     const dummy = new THREE.Object3D()
+
+    for (let i = 0; i < stepCount; i++) {
+      const t = (i + 0.5) / stepCount
+      const sy = B1F_Y + dy * t - stepRise * 0.5
+      const sz = zTop + dz * t
+      dummy.position.set(stairX, sy, sz)
+      dummy.rotation.set(0, 0, 0)
+      dummy.updateMatrix()
+      stepsMesh.setMatrixAt(i, dummy.matrix)
+
+      dummy.position.set(stairX, sy + stepRise * 0.5 + 0.045, sz + dirZ * (stepDepth * 0.42))
+      dummy.updateMatrix()
+      nosingMesh.setMatrixAt(i, dummy.matrix)
+    }
+    stepsMesh.instanceMatrix.needsUpdate = true
+    stepsMesh.castShadow = true
+    stepsMesh.receiveShadow = true
+    nosingMesh.instanceMatrix.needsUpdate = true
+    group.add(stepsMesh)
+    group.add(nosingMesh)
+
+    // Staircase underside soffit & side stringers
+    const stairSlopeGroup = new THREE.Group()
+    stairSlopeGroup.position.set(stairX, (B1F_Y + B2F_Y) / 2, (zTop + zBot) / 2)
+    stairSlopeGroup.rotation.x = dirZ > 0 ? -pitch : pitch
+    const soffit = new THREE.Mesh(new THREE.BoxGeometry(stairW, 0.24, slopeLen + 0.4), wallMat)
+    soffit.position.y = -0.22
+    stairSlopeGroup.add(soffit)
+
+    // Staircase glass guardrails + brushed steel handrails
+    for (const sx of [-stairW / 2 + 0.04, stairW / 2 - 0.04]) {
+      const sGlass = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.98, slopeLen), glassMat)
+      sGlass.position.set(sx, 0.52, 0)
+      stairSlopeGroup.add(sGlass)
+      const sRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, slopeLen), brushedSteelMat)
+      sRail.position.set(sx, 1.02, 0)
+      stairSlopeGroup.add(sRail)
+    }
+    group.add(stairSlopeGroup)
+
+    // 2) Parallel Stainless-Steel Escalator
+    const escGroup = new THREE.Group()
+    escGroup.position.set(escX, (B1F_Y + B2F_Y) / 2, (zTop + zBot) / 2)
+    escGroup.rotation.x = dirZ > 0 ? -pitch : pitch
+
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(escW, 0.35, slopeLen + 0.6), brushedSteelMat)
+    deck.position.y = -0.175
+    escGroup.add(deck)
+
+    const treadCount = 34
+    const treadGeo = new THREE.BoxGeometry(escW - 0.34, 0.08, 0.42)
+    const treads = new THREE.InstancedMesh(treadGeo, stepMat, treadCount)
     for (let i = 0; i < treadCount; i++) {
-      const zLocal = ((i / (treadCount - 1)) - 0.5) * (slopeLen - 0.6)
+      const zLocal = (i / (treadCount - 1) - 0.5) * (slopeLen - 0.6)
       dummy.position.set(0, 0.02, zLocal)
       dummy.rotation.set(dirZ > 0 ? pitch : -pitch, 0, 0)
       dummy.updateMatrix()
       treads.setMatrixAt(i, dummy.matrix)
     }
     treads.instanceMatrix.needsUpdate = true
-    rampGroup.add(treads)
+    escGroup.add(treads)
 
-    // Brushed steel skirtings, glass balustrades & warm under-handrail LED strips
-    for (const sx of [-RAMP_WIDTH / 2 + 0.05, RAMP_WIDTH / 2 - 0.05]) {
+    for (const sx of [-escW / 2 + 0.05, escW / 2 - 0.05]) {
       const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, slopeLen), brushedSteelMat)
       skirt.position.set(sx, 0.14, 0)
-      rampGroup.add(skirt)
+      escGroup.add(skirt)
 
-      const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.05, slopeLen), glassMat)
-      sideGlass.position.set(sx, 0.68, 0)
-      rampGroup.add(sideGlass)
+      const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.0, slopeLen), glassMat)
+      sideGlass.position.set(sx, 0.66, 0)
+      escGroup.add(sideGlass)
 
       const handrail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, slopeLen), darkMetalMat)
-      handrail.position.set(sx, 1.2, 0)
-      rampGroup.add(handrail)
+      handrail.position.set(sx, 1.16, 0)
+      escGroup.add(handrail)
 
       if (!is2126) {
         const led = new THREE.Mesh(
           new THREE.BoxGeometry(0.035, 0.035, slopeLen),
           new THREE.MeshBasicMaterial({ color: 0xffe4ad })
         )
-        led.position.set(sx * 0.9, 0.22, 0)
-        rampGroup.add(led)
+        led.position.set(sx * 0.88, 0.22, 0)
+        escGroup.add(led)
       }
     }
-
-    group.add(rampGroup)
+    group.add(escGroup)
   }
 
-  buildRamp(WEST_RAMP.xMin, WEST_RAMP.xMax, WEST_RAMP.zTop, WEST_RAMP.zBot)
-  buildRamp(EAST_RAMP.xMin, EAST_RAMP.xMax, EAST_RAMP.zTop, EAST_RAMP.zBot)
+  buildStairAndEscalatorBay(WEST_RAMP.xMin, WEST_RAMP.xMax, WEST_RAMP.zTop, WEST_RAMP.zBot, true)
+  buildStairAndEscalatorBay(EAST_RAMP.xMin, EAST_RAMP.xMax, EAST_RAMP.zTop, EAST_RAMP.zBot, false)
 
   // =========================================================================
   // 4. B2F VIEWING GALLERIES & SIGNATURE GLASS TUNNEL (LINE 14 & LINE 11)
@@ -672,23 +901,23 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   // 6. SCENE LIGHTING (Tailored for 2026 Bright Modern vs 2126 Moody Subtropical)
   // =========================================================================
   const hemi = new THREE.HemisphereLight(
-    is2126 ? 0x8eb89e : 0xf4f6ff,
-    is2126 ? 0x2f3b2c : 0x8a8478,
-    is2126 ? 0.75 : 0.55
+    is2126 ? 0x8eb89e : 0xeef3ff,
+    is2126 ? 0x2f3b2c : 0x7c766c,
+    is2126 ? 0.7 : 0.42
   )
   group.add(hemi)
 
   // Midday sun: the opaque ceiling shadows everything except the 9m oculus,
   // which projects the iconic bright ellipse of daylight onto the floor below.
-  const sun = new THREE.DirectionalLight(is2126 ? 0xe2efc0 : 0xfff1dc, is2126 ? 3.2 : 4.2)
+  const sun = new THREE.DirectionalLight(is2126 ? 0xe2efc0 : 0xfff0d8, is2126 ? 2.8 : 2.6)
   sun.position.set(SUN_POS.x, SUN_POS.y, SUN_POS.z)
   sun.target.position.set(0, 0, 0)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  sun.shadow.camera.left = -30
-  sun.shadow.camera.right = 30
-  sun.shadow.camera.top = 30
-  sun.shadow.camera.bottom = -30
+  sun.shadow.camera.left = -32
+  sun.shadow.camera.right = 32
+  sun.shadow.camera.top = 32
+  sun.shadow.camera.bottom = -32
   sun.shadow.camera.near = 5
   sun.shadow.camera.far = 90
   sun.shadow.bias = -0.0004
@@ -697,8 +926,8 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   group.add(sun.target)
 
   // Soft bounce from the white ceiling down into the concourse
-  const atriumLight = new THREE.PointLight(is2126 ? 0x9ec494 : 0xfff4e4, is2126 ? 35 : 55, 50, 1.4)
-  atriumLight.position.set(0, 7.5, 0)
+  const atriumLight = new THREE.PointLight(is2126 ? 0x9ec494 : 0xfff2de, is2126 ? 30 : 20, 48, 1.4)
+  atriumLight.position.set(0, 7.2, 0)
   group.add(atriumLight)
 
   // B2F Glass Tunnel architectural illumination

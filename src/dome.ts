@@ -53,23 +53,24 @@ export function buildFermatDome(era: '2026' | '2126'): DomeBuildResult {
   const rand = seededRandom(is2126 ? 42126 : 42026)
 
   const finMat = new THREE.MeshStandardMaterial({
-    color: is2126 ? 0x77776c : 0xfbfaf6,
-    roughness: is2126 ? 0.85 : 0.42,
-    metalness: is2126 ? 0.2 : 0.08,
+    color: is2126 ? 0x77776c : 0xd2d6dc,
+    roughness: is2126 ? 0.85 : 0.48,
+    metalness: is2126 ? 0.2 : 0.16,
     side: THREE.DoubleSide,
   })
 
+  // Recessed shadow-gap ceiling shell behind the spiral ribs so the Fermat lattice pops cleanly
   const shellMat = new THREE.MeshStandardMaterial({
-    color: is2126 ? 0x4c4f47 : 0xe9e7e1,
+    color: is2126 ? 0x4c4f47 : 0x6b737d,
     roughness: 0.9,
     metalness: 0,
     side: THREE.DoubleSide,
   })
 
   const whiteMat = new THREE.MeshStandardMaterial({
-    color: is2126 ? 0x6e6d63 : 0xf6f5f1,
-    roughness: is2126 ? 0.88 : 0.35,
-    metalness: 0.05,
+    color: is2126 ? 0x6e6d63 : 0xdde1e6,
+    roughness: is2126 ? 0.88 : 0.42,
+    metalness: 0.1,
   })
 
   // 1. Sky dome (visible only through the oculus in 2026; through broken shell in 2126)

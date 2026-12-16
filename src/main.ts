@@ -31,7 +31,7 @@ async function init() {
   renderer.setPixelRatio(dpr)
   renderer.setSize(window.innerWidth, window.innerHeight)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.06
+  renderer.toneMappingExposure = 0.92
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
@@ -82,7 +82,7 @@ async function init() {
   scene2026.background = new THREE.Color(0x9bc4e6)
   scene2026.fog = new THREE.FogExp2(0xeaf0f5, 0.0042)
   scene2026.environment = envTex
-  scene2026.environmentIntensity = 0.65
+  scene2026.environmentIntensity = 0.42
 
   const dome2026 = buildFermatDome('2026')
   scene2026.add(dome2026.group)

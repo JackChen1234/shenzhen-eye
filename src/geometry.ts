@@ -20,24 +20,23 @@ export const TRACK_11_X = 2.75 // East track: Line 11 (Burgundy)
 export const LIGHTWELL_HALF_X = 7.2
 export const LIGHTWELL_HALF_Z = 12.5
 
-// Ramp / Escalator zones connecting B1F (Y=0) to B2F (Y=-5.2)
-// West ramp: X in [-11.8, -8.6], Z goes from -12.5 (Y=0) down to +4.5 (Y=-5.2)
-// East ramp: X in [8.6, 11.8], Z goes from +12.5 (Y=0) down to -4.5 (Y=-5.2)
-export const RAMP_WIDTH = 3.2
-export const WEST_RAMP = { xMin: -11.6, xMax: -8.4, zTop: -12.5, zBot: 4.5 }
-export const EAST_RAMP = { xMin: 8.4, xMax: 11.6, zTop: 12.5, zBot: -4.5 }
+// Ramp / Staircase + Escalator bays connecting B1F (Y=0) to B2F (Y=-5.2)
+// Each bay is 5.2m wide: half granite walking staircase, half stainless-steel escalator
+export const RAMP_WIDTH = 5.2
+export const WEST_RAMP = { xMin: -12.6, xMax: -7.4, zTop: -11.5, zBot: 5.5 }
+export const EAST_RAMP = { xMin: 7.4, xMax: 12.6, zTop: 11.5, zBot: -5.5 }
 
 // B2F viewing galleries flanking the glass tunnel
-export const B2F_WEST_PLAT = { xMin: -12.2, xMax: -5.85, zMin: -24, zMax: 24 }
-export const B2F_EAST_PLAT = { xMin: 5.85, xMax: 12.2, zMin: -24, zMax: 24 }
+export const B2F_WEST_PLAT = { xMin: -13.2, xMax: -5.85, zMin: -24, zMax: 24 }
+export const B2F_EAST_PLAT = { xMin: 5.85, xMax: 13.2, zMin: -24, zMax: 24 }
 
-// Starting spawn point on B1F south viewing edge looking toward the 9m skylight & B2F tunnel
+// Starting spawn point on B1F south viewing edge looking toward the 9m skylight, stairs & B2F tunnel
 export const SPAWN = {
   x: 0,
   y: B1F_Y,
   z: 16.5,
   yaw: 0, // Looking toward -Z (north, across lightwell & dome)
-  pitch: 0.28, // Hero upward framing of the white Fermat-spiral vortex & 9m oculus
+  pitch: 0.24, // Balanced framing: Fermat spiral dome + skylight above, lightwell & stairs below
 }
 
 export interface FloorSample {
@@ -55,7 +54,7 @@ function clamp(v: number, lo: number, hi: number): number {
  * current vertical level `currentY` so B1F and B2F can overlap cleanly.
  */
 export function sampleFloor(x: number, z: number, currentY: number): FloorSample {
-  // Check West Ramp
+  // Check West Staircase + Escalator Bay
   if (x >= WEST_RAMP.xMin && x <= WEST_RAMP.xMax && z >= WEST_RAMP.zTop && z <= WEST_RAMP.zBot) {
     const t = clamp((z - WEST_RAMP.zTop) / (WEST_RAMP.zBot - WEST_RAMP.zTop), 0, 1)
     const y = B1F_Y + (B2F_Y - B1F_Y) * t
@@ -64,7 +63,7 @@ export function sampleFloor(x: number, z: number, currentY: number): FloorSample
     }
   }
 
-  // Check East Ramp
+  // Check East Staircase + Escalator Bay
   if (x >= EAST_RAMP.xMin && x <= EAST_RAMP.xMax && z >= EAST_RAMP.zBot && z <= EAST_RAMP.zTop) {
     const t = clamp((EAST_RAMP.zTop - z) / (EAST_RAMP.zTop - EAST_RAMP.zBot), 0, 1)
     const y = B1F_Y + (B2F_Y - B1F_Y) * t
@@ -91,9 +90,23 @@ export function sampleFloor(x: number, z: number, currentY: number): FloorSample
   }
 }
 
+function insideB1FBoundary(x: number, z: number): boolean {
+  // Central circular atrium
+  if (Math.hypot(x, z) <= ATRIUM_RADIUS - 1.1) return true
+  // West Wing (City Hub West & Line 11/14 West Concourse)
+  if (x <= 0 && x >= -52.5 && Math.abs(z) <= 8.8) return true
+  // East Wing (City Hub East & Line 2/10 Transfer)
+  if (x >= 0 && x <= 52.5 && Math.abs(z) <= 8.8) return true
+  // North Wing (North Concourse & Exits 13-16)
+  if (z <= 0 && z >= -44.5 && Math.abs(x) <= 7.8) return true
+  // South Wing (South Corridor toward Gangxia Station)
+  if (z >= 0 && z <= 44.5 && Math.abs(x) <= 7.8) return true
+  return false
+}
+
 /**
  * Resolves horizontal player movement against architectural boundaries:
- * - B1F circular concourse perimeter, lightwell glass balustrades, ramp guardrails
+ * - B1F central atrium + 4 extending concourse wings + open stairwells
  * - B2F glass tunnel walls and outer platform walls
  */
 export function resolveMovement(
@@ -106,18 +119,15 @@ export function resolveMovement(
   let x = nx
   let z = nz
 
-  // Determine whether player is on a ramp, B2F, or B1F
   const prevSample = sampleFloor(px, pz, currentY)
 
   if (prevSample.zone === 'b2f' || (prevSample.zone === 'ramp' && currentY < -2.6)) {
-    // Check if climbing onto West Ramp from B2F
     const onWestRamp =
       x >= WEST_RAMP.xMin && x <= WEST_RAMP.xMax && z >= WEST_RAMP.zTop && z <= WEST_RAMP.zBot
     const onEastRamp =
       x >= EAST_RAMP.xMin && x <= EAST_RAMP.xMax && z >= EAST_RAMP.zBot && z <= EAST_RAMP.zTop
 
     if (!onWestRamp && !onEastRamp) {
-      // Constrain to either West or East B2F viewing platform
       if (px < 0) {
         x = clamp(x, B2F_WEST_PLAT.xMin + 0.45, B2F_WEST_PLAT.xMax - 0.15)
         z = clamp(z, B2F_WEST_PLAT.zMin + 0.5, B2F_WEST_PLAT.zMax - 0.5)
@@ -131,14 +141,12 @@ export function resolveMovement(
       x = clamp(x, EAST_RAMP.xMin + 0.35, EAST_RAMP.xMax - 0.35)
     }
   } else {
-    // On B1F or upper half of ramp
     const onWestRamp =
       x >= WEST_RAMP.xMin && x <= WEST_RAMP.xMax && z >= WEST_RAMP.zTop && z <= WEST_RAMP.zBot
     const onEastRamp =
       x >= EAST_RAMP.xMin && x <= EAST_RAMP.xMax && z >= EAST_RAMP.zBot && z <= EAST_RAMP.zTop
 
     if (prevSample.zone === 'ramp') {
-      // Keep inside ramp side walls unless exiting at the top
       if (px < 0) {
         if (z > WEST_RAMP.zTop + 0.2) {
           x = clamp(x, WEST_RAMP.xMin + 0.35, WEST_RAMP.xMax - 0.35)
@@ -149,7 +157,7 @@ export function resolveMovement(
         }
       }
     } else {
-      // Prevent walking sideways into the sunken ramp wells from B1F
+      // Prevent walking sideways into the open stairwell cutouts from B1F
       if (onWestRamp && pz > WEST_RAMP.zTop + 0.6) {
         x = px < -10 ? WEST_RAMP.xMin - 0.3 : WEST_RAMP.xMax + 0.3
       }
@@ -172,13 +180,16 @@ export function resolveMovement(
       }
     }
 
-    // Keep inside B1F circular concourse perimeter (with 4 short transfer alcoves)
-    const r = Math.hypot(x, z)
-    const maxR = ATRIUM_RADIUS - 1.2
-    if (r > maxR) {
-      const scale = maxR / r
-      x *= scale
-      z *= scale
+    // Keep inside B1F atrium + 4 extending concourse wings (slide along walls)
+    if (!insideB1FBoundary(x, z)) {
+      if (insideB1FBoundary(x, pz)) {
+        z = pz
+      } else if (insideB1FBoundary(px, z)) {
+        x = px
+      } else {
+        x = px
+        z = pz
+      }
     }
   }
 

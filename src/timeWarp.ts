@@ -46,7 +46,7 @@ export class TimeWarpCompositor {
     this.renderPass = new RenderPass(initialScene, camera)
     this.composer.addPass(this.renderPass)
 
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.22, 0.42, 0.88)
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.16, 0.35, 1.15)
     this.composer.addPass(this.bloomPass)
 
     this.composer.addPass(new OutputPass())
