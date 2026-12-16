@@ -3,6 +3,8 @@ import {
   ATRIUM_RADIUS,
   B1F_Y,
   B2F_EAST_PLAT,
+  B2F_TO_B3F_EAST,
+  B2F_TO_B3F_WEST,
   B2F_WEST_PLAT,
   B2F_Y,
   DOME_BASE_Y,
@@ -998,15 +1000,49 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
   // =========================================================================
   // 4. B2F VIEWING GALLERIES & SIGNATURE GLASS TUNNEL (LINE 14 & LINE 11)
   // =========================================================================
-  // West & East B2F pedestrian concourse floors
+  // West & East B2F pedestrian concourse floors (with exact cutouts for B2F->B3F Line 10 stairwells!)
   const platW = B2F_WEST_PLAT.xMax - B2F_WEST_PLAT.xMin + 1.2
   const platL = B2F_WEST_PLAT.zMax - B2F_WEST_PLAT.zMin + 2
   for (const side of [-1, 1]) {
-    const px = side < 0 ? (B2F_WEST_PLAT.xMin + B2F_WEST_PLAT.xMax) / 2 : (B2F_EAST_PLAT.xMin + B2F_EAST_PLAT.xMax) / 2
-    const platFloor = new THREE.Mesh(new THREE.BoxGeometry(platW, 0.4, platL), floorMat)
-    platFloor.position.set(px, B2F_Y - 0.2, 0)
+    const plat = side < 0 ? B2F_WEST_PLAT : B2F_EAST_PLAT
+    const b3Bay = side < 0 ? B2F_TO_B3F_WEST : B2F_TO_B3F_EAST
+    const b1Ramp = side < 0 ? WEST_RAMP : EAST_RAMP
+    const px = (plat.xMin + plat.xMax) / 2
+    const x0 = px - platW / 2
+    const x1 = px + platW / 2
+    const z0 = -platL / 2
+    const z1 = platL / 2
+
+    // B2F floor slab with exact rectangular cutout for B2F -> B3F stairs & escalator (shape sy = -Z)
+    const b2FloorShape = new THREE.Shape()
+    b2FloorShape.moveTo(x0, -z1)
+    b2FloorShape.lineTo(x1, -z1)
+    b2FloorShape.lineTo(x1, -z0)
+    b2FloorShape.lineTo(x0, -z0)
+    b2FloorShape.closePath()
+    const b3Hole = new THREE.Path()
+    b3Hole.moveTo(b3Bay.xMin, -b3Bay.zTop)
+    b3Hole.lineTo(b3Bay.xMax, -b3Bay.zTop)
+    b3Hole.lineTo(b3Bay.xMax, -b3Bay.zBot)
+    b3Hole.lineTo(b3Bay.xMin, -b3Bay.zBot)
+    b3Hole.closePath()
+    b2FloorShape.holes.push(b3Hole)
+
+    const platFloorGeo = new THREE.ExtrudeGeometry(b2FloorShape, { depth: 0.4, bevelEnabled: false })
+    platFloorGeo.rotateX(-Math.PI / 2)
+    const fUv = platFloorGeo.attributes.uv
+    for (let i = 0; i < fUv.count; i++) {
+      fUv.setXY(i, fUv.getX(i) * 0.028, fUv.getY(i) * 0.028)
+    }
+    const platFloor = new THREE.Mesh(platFloorGeo, floorMat)
+    platFloor.position.y = B2F_Y - 0.4
     platFloor.receiveShadow = true
     group.add(platFloor)
+
+    // B2F glass safety balustrades framing the open B2F -> B3F stairwell (W, E, and N edges; S edge stays open for entry!)
+    addBalustrade(b3Bay.xMin, b3Bay.zTop, b3Bay.xMin, b3Bay.zBot, B2F_Y)
+    addBalustrade(b3Bay.xMax, b3Bay.zTop, b3Bay.xMax, b3Bay.zBot, B2F_Y)
+    addBalustrade(b3Bay.xMin, b3Bay.zBot, b3Bay.xMax, b3Bay.zBot, B2F_Y)
 
     // Yellow platform-edge safety tactile strip along the glass tunnel
     const edgeSafety = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.015, platL - 2), tactileMat)
@@ -1048,8 +1084,31 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
     group.add(board)
 
     // Unified Gangxia North diamond-truss over pitch-black plenum ceiling under B1F slab overhang
+    // WITH exact cutout for the B1F <-> B2F stairwell/escalator opening!
+    const b2CeilShape = new THREE.Shape()
+    b2CeilShape.moveTo(x0, -z1)
+    b2CeilShape.lineTo(x1, -z1)
+    b2CeilShape.lineTo(x1, -z0)
+    b2CeilShape.lineTo(x0, -z0)
+    b2CeilShape.closePath()
+    const rZMin = Math.min(b1Ramp.zTop, b1Ramp.zBot)
+    const rZMax = Math.max(b1Ramp.zTop, b1Ramp.zBot)
+    const b1Hole = new THREE.Path()
+    b1Hole.moveTo(b1Ramp.xMin, -rZMax)
+    b1Hole.lineTo(b1Ramp.xMax, -rZMax)
+    b1Hole.lineTo(b1Ramp.xMax, -rZMin)
+    b1Hole.lineTo(b1Ramp.xMin, -rZMin)
+    b1Hole.closePath()
+    b2CeilShape.holes.push(b1Hole)
+
+    const b2CeilGeo = new THREE.ShapeGeometry(b2CeilShape)
+    // Rotate +PI/2 around X so front face points downward (-Y) and shape sy -> +Z (wait: rotateX(+PI/2) maps (x, sy, 0) -> (x, 0, sy), so negate Y in shape or use DoubleSide with -PI/2!)
+    b2CeilGeo.rotateX(-Math.PI / 2)
+    const cUv = b2CeilGeo.attributes.uv
+    for (let i = 0; i < cUv.count; i++) {
+      cUv.setXY(i, cUv.getX(i) * 0.28, cUv.getY(i) * 0.28)
+    }
     const b2CeilTex = createDiamondTrussCeilingTexture(is2126)
-    b2CeilTex.repeat.set(2.4, 14)
     const b2CeilMat = new THREE.MeshStandardMaterial({
       map: b2CeilTex,
       emissive: is2126 ? new THREE.Color(0x000000) : new THREE.Color(0xffffff),
@@ -1057,15 +1116,15 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
       emissiveIntensity: is2126 ? 0 : 0.24,
       roughness: 0.45,
       metalness: 0.15,
+      side: THREE.DoubleSide,
     })
-    const b2Ceil = new THREE.Mesh(new THREE.PlaneGeometry(platW, platL), b2CeilMat)
-    b2Ceil.rotation.x = Math.PI / 2
-    b2Ceil.position.set(px, B1F_Y - 0.46, 0)
+    const b2Ceil = new THREE.Mesh(b2CeilGeo, b2CeilMat)
+    b2Ceil.position.y = B1F_Y - 0.46
     group.add(b2Ceil)
 
-    // Glossy white Gangxia North station-name columns with floating halo collars (matches plat_l14.jpg)
+    // Glossy white Gangxia North station-name columns with floating halo collars (placed cleanly away from both stairwells!)
     const colH = B1F_Y - 0.46 - B2F_Y
-    for (const cz of [-14.5, 14.5]) {
+    for (const cz of [14.5, 21.0]) {
       const col = createGangxiaPlatformColumn(colH, is2126)
       col.position.set(side * 10.6, B2F_Y, cz)
       group.add(col)
@@ -1085,7 +1144,7 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
     addDirSign(
       px,
       B2F_Y + 3.85,
-      side < 0 ? -10.5 : 10.5,
+      side < 0 ? -7.2 : 13.5,
       side < 0 ? 0 : Math.PI,
       side < 0 ? '↑ 10号线换乘(B3F) · 出站 / 2号线' : '↑ 10号线换乘(B3F) · 深圳之眼大厅',
       'TRANSFER LINE 10 (B3F) · CONCOURSE & EXIT',

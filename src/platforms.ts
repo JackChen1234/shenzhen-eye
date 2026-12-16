@@ -634,8 +634,33 @@ export function buildMultiLinePlatforms(era: '2026' | '2126', m: PlatformMats): 
   b3Floor.receiveShadow = true
   group.add(b3Floor)
 
+  // B3F Ceiling with exact cutouts for West & East B2F->B3F stairwells so stairs descend cleanly into B3F!
+  const b3CeilShape = new THREE.Shape()
+  const cx0 = B3F_PLAT.xMin - 1
+  const cx1 = B3F_PLAT.xMax + 1
+  const cz0 = B3F_PLAT.zMin - 0.6
+  const cz1 = B3F_PLAT.zMax + 0.6
+  b3CeilShape.moveTo(cx0, -cz1)
+  b3CeilShape.lineTo(cx1, -cz1)
+  b3CeilShape.lineTo(cx1, -cz0)
+  b3CeilShape.lineTo(cx0, -cz0)
+  b3CeilShape.closePath()
+  for (const bay of [B2F_TO_B3F_WEST, B2F_TO_B3F_EAST]) {
+    const hole = new THREE.Path()
+    hole.moveTo(bay.xMin, -(B3F_PLAT.zMax + 0.55))
+    hole.lineTo(bay.xMax, -(B3F_PLAT.zMax + 0.55))
+    hole.lineTo(bay.xMax, -bay.zBot)
+    hole.lineTo(bay.xMin, -bay.zBot)
+    hole.closePath()
+    b3CeilShape.holes.push(hole)
+  }
+  const b3CeilGeo = new THREE.ExtrudeGeometry(b3CeilShape, { depth: 0.35, bevelEnabled: false })
+  b3CeilGeo.rotateX(-Math.PI / 2)
+  const b3Uv = b3CeilGeo.attributes.uv
+  for (let i = 0; i < b3Uv.count; i++) {
+    b3Uv.setXY(i, b3Uv.getX(i) * 0.28, b3Uv.getY(i) * 0.28)
+  }
   const b3CeilTex = createDiamondTrussCeilingTexture(is2126)
-  b3CeilTex.repeat.set(9, 2.5)
   const b3CeilMat = new THREE.MeshStandardMaterial({
     map: b3CeilTex,
     emissive: is2126 ? new THREE.Color(0x000000) : new THREE.Color(0xffffff),
@@ -644,27 +669,36 @@ export function buildMultiLinePlatforms(era: '2026' | '2126', m: PlatformMats): 
     roughness: 0.45,
     metalness: 0.15,
   })
-  const b3Ceil = new THREE.Mesh(new THREE.BoxGeometry(b3W + 2, 0.35, b3D + 1.2), b3CeilMat)
-  b3Ceil.position.set(0, B3F_Y + b3H, b3MidZ)
+  const b3Ceil = new THREE.Mesh(b3CeilGeo, b3CeilMat)
+  b3Ceil.position.y = B3F_Y + b3H - 0.15
   group.add(b3Ceil)
 
   // Glossy white cylindrical Gangxia North platform columns with "岗厦北" signage & halo collars
-  for (const cx of [-12, 0, 12]) {
+  // (placed cleanly clear of West [-12.5,-8.5] & East [8.5,12.5] B2F->B3F stairwell landings)
+  for (const cx of [-15.5, 0, 15.5]) {
     const col10 = createGangxiaPlatformColumn(b3H - 0.15, is2126)
     col10.position.set(cx, B3F_Y, b3MidZ + 1.2)
     group.add(col10)
   }
 
-  // Back wall (South side of B3F platform) & East/West end walls
-  const b3SouthWall = new THREE.Mesh(new THREE.BoxGeometry(b3W + 2, b3H, 0.4), m.wall)
-  b3SouthWall.position.set(0, B3F_Y + b3H / 2, B3F_PLAT.zMax + 0.2)
-  group.add(b3SouthWall)
+  // Back wall (South side of B3F platform) split into 3 segments leaving wide open portals for B2F->B3F stairs!
+  const southWallSegs: [number, number][] = [
+    [B3F_PLAT.xMin - 1, B2F_TO_B3F_WEST.xMin],
+    [B2F_TO_B3F_WEST.xMax, B2F_TO_B3F_EAST.xMin],
+    [B2F_TO_B3F_EAST.xMax, B3F_PLAT.xMax + 1],
+  ]
+  for (const [sx0, sx1] of southWallSegs) {
+    const segW = sx1 - sx0
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(segW, b3H, 0.4), m.wall)
+    seg.position.set((sx0 + sx1) / 2, B3F_Y + b3H / 2, B3F_PLAT.zMax + 0.2)
+    group.add(seg)
+  }
 
-  // Illuminated anime lightbox billboards on B3F Line 10 South back wall
+  // Illuminated anime lightbox billboards on B3F Line 10 South back wall segments (clear of stairwell portals)
   for (const [bx, title, sub, art] of [
-    [-10.5, '10号线 · 华为坂田科创走廊', 'LINE 10 · TO SHUANGYONG ST & HUAWEI', 'poster_metro.webp'],
+    [-17.2, '10号线 · 华为坂田科创走廊', 'LINE 10 · TO SHUANGYONG ST & HUAWEI', 'poster_metro.webp'],
     [0, '福田口岸 · 深港跨境直达', 'FUTIAN CHECKPOINT · 2 STOPS SOUTH', 'poster_pingan.webp'],
-    [10.5, '深圳之眼 · 一息夏日茶饮', 'CITY HUB · ARTISAN ICED TEA', 'poster_tea.webp'],
+    [17.2, '深圳之眼 · 一息夏日茶饮', 'CITY HUB · ARTISAN ICED TEA', 'poster_tea.webp'],
   ] as [number, string, string, string][]) {
     const bbTex = createBillboardTexture(title, sub, '#3d102a', '#8c2258', is2126, art)
     const bbMat = new THREE.MeshStandardMaterial({
