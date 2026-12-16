@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>深圳之眼 · 岗厦北站 2026 ↔ 2126 | Shenzhen Eye 3D</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101820'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23f2c94c' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='10' fill='none' stroke='%23f6f4ef' stroke-width='2.5'/%3E%3C/svg%3E" />
+  <meta name="description" content="以深圳岗厦北地铁站「深圳之眼」为原型的第一人称 3D 网页互动场景：费马螺旋穹顶、9 米天窗、B2F 玻璃隧道与 14/11 号线列车，支持 2026 ↔ 2126 百年时空穿越、程序化音效与手机触控。" />
+  <style>
+    :root {
+      --ink: #f6f4ef;
+      --ink-dim: #b4bec4;
+      --gold: #f2c94c;
+      --gold-soft: #ffda85;
+      --panel: rgba(15, 21, 26, 0.78);
+      --panel-border: rgba(255, 255, 255, 0.16);
+      --font-sans: "PingFang SC", "Noto Sans SC", "Inter", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d1318;
+      color: var(--ink);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    body.locked canvas { cursor: none; }
+
+    /* Loading Overlay (Shenzhen Metro Transit Signage Aesthetic) */
+    #loading {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at 50% 38%, #1a2631 0%, #0d1318 75%);
+      transition: opacity 0.65s ease, visibility 0s 0.65s;
+    }
+    body.ready #loading {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .sign {
+      width: min(440px, 88vw);
+      padding: 28px 28px 24px;
+      border-radius: 14px;
+      background: rgba(18, 26, 33, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .sign-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .badges {
+      display: flex;
+      gap: 6px;
+    }
+    .badge {
+      display: inline-grid;
+      place-items: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 6px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .b2 { background: #d96b27; }
+    .b10 { background: #e95d88; }
+    .b11 { background: #7b265c; }
+    .b14 { background: #f2c94c; color: #16181a; }
+    .sign-clock {
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: var(--ink-dim);
+      font-variant-numeric: tabular-nums;
+    }
+    .sign h1 {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      line-height: 1.2;
+    }
+    .sign .sub {
+      margin-top: 4px;
+      font-size: 12px;
+      letter-spacing: 0.18em;
+      color: var(--ink-dim);
+      text-transform: uppercase;
+    }
+    .progress-track {
+      margin-top: 20px;
+      width: 100%;
+      height: 3px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    #loadBar {
+      width: 0%;
+      height: 100%;
+      background: var(--gold);
+      transition: width 0.25s ease;
+    }
+    #status {
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--ink-dim);
+      letter-spacing: 0.04em;
+    }
+    #rotateHint {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 12px;
+      color: var(--gold-soft);
+    }
+    #rotateHint svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+    @media (max-width: 560px) and (orientation: portrait) {
+      #rotateHint { display: flex; }
+    }
+
+    /* Top Era Banner */
+    #date {
+      position: fixed;
+      top: max(18px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      padding: 7px 18px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(12px);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.5s ease, border-color 0.4s ease;
+    }
+    body.ready #date { opacity: 1; }
+    body.future #date { border-color: rgba(164, 214, 152, 0.35); }
+    #year {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-variant-numeric: tabular-nums;
+      color: var(--gold);
+      transition: color 0.5s ease;
+    }
+    body.future #year { color: #b7e2a8; }
+    #era {
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: var(--ink);
+      padding-left: 12px;
+      border-left: 1px solid rgba(255, 255, 255, 0.22);
+      white-space: nowrap;
+    }
+
+    /* Live FPS / Performance Panel */
+    #perf {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      left: max(16px, env(safe-area-inset-left));
+      z-index: 12;
+      min-width: 176px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(12px);
+      font-variant-numeric: tabular-nums;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    body.ready.perf #perf { opacity: 1; visibility: visible; }
+    .perf-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 4px;
+    }
+    #perfFps { font-size: 15px; font-weight: 700; color: var(--gold-soft); }
+    #perfMode { font-size: 10px; color: var(--ink-dim); letter-spacing: 0.05em; }
+    #perfGraph {
+      display: block;
+      width: 100%;
+      height: 26px;
+      margin: 4px 0 6px;
+      border-radius: 4px;
+      background: rgba(5, 9, 12, 0.55);
+    }
+    .perf-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 2px 12px;
+      font-size: 11px;
+    }
+    .perf-grid dt { color: var(--ink-dim); }
+    .perf-grid dd { text-align: right; color: var(--ink); }
+
+    /* Desktop Control Guide */
+    #guide {
+      position: fixed;
+      left: 50%;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 10px 14px;
+      max-width: 94vw;
+      padding: 9px 16px;
+      border-radius: 14px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(12px);
+      font-size: 12px;
+      color: var(--ink-dim);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.3s ease, visibility 0s 0.3s;
+    }
+    body.ready.help #guide {
+      opacity: 1;
+      visibility: visible;
+      transition: opacity 0.3s ease;
+    }
+    #guide > span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    kbd {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    #cross {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(242, 201, 76, 0.16);
+      border: 1px solid rgba(242, 201, 76, 0.55);
+      color: var(--gold-soft);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.15s;
+    }
+    #cross:hover { background: rgba(242, 201, 76, 0.28); }
+    #cross:active { transform: scale(0.97); }
+    #cross kbd { background: rgba(242, 201, 76, 0.25); border-color: rgba(242, 201, 76, 0.5); color: #fff6dc; }
+
+    /* Return to 2026 Floating Hint */
+    #returnHint {
+      position: fixed;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(18, 28, 22, 0.78);
+      border: 1px solid rgba(183, 226, 168, 0.45);
+      color: #d6f0cc;
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+    #returnHint.show { opacity: 1; pointer-events: auto; }
+
+    /* Mobile Touch Controls */
+    #touchUI {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.3s ease;
+    }
+    body.ready.mobile #touchUI { opacity: 1; visibility: visible; }
+    body.mobile #guide, body.mobile #returnHint { display: none; }
+
+    #stick {
+      position: fixed;
+      left: max(20px, calc(14px + env(safe-area-inset-left)));
+      bottom: max(24px, calc(16px + env(safe-area-inset-bottom)));
+      width: 108px;
+      height: 108px;
+      border-radius: 50%;
+      background: rgba(15, 22, 26, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      backdrop-filter: blur(10px);
+      pointer-events: auto;
+      touch-action: none;
+      display: grid;
+      place-items: center;
+    }
+    #stick::before, #stick::after {
+      content: '';
+      position: absolute;
+      background: rgba(255, 255, 255, 0.14);
+      pointer-events: none;
+    }
+    #stick::before { width: 52%; height: 1px; }
+    #stick::after { width: 1px; height: 52%; }
+    #stickKnob {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(246, 244, 239, 0.24);
+      border: 1.5px solid rgba(255, 255, 255, 0.55);
+      pointer-events: none;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    #stick.active #stickKnob {
+      background: rgba(242, 201, 76, 0.38);
+      border-color: var(--gold);
+    }
+
+    #touchActions {
+      position: fixed;
+      right: max(18px, calc(12px + env(safe-area-inset-right)));
+      bottom: max(24px, calc(16px + env(safe-area-inset-bottom)));
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+      pointer-events: none;
+    }
+    #mobileCross {
+      pointer-events: auto;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: rgba(15, 22, 26, 0.86);
+      border: 1px solid rgba(242, 201, 76, 0.65);
+      color: var(--gold-soft);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      backdrop-filter: blur(12px);
+      touch-action: manipulation;
+    }
+    #mobileCross:active { background: var(--gold); color: #16181a; }
+
+    .touch-row { display: flex; gap: 8px; pointer-events: auto; }
+    .touch-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: rgba(15, 22, 26, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      backdrop-filter: blur(10px);
+      touch-action: manipulation;
+    }
+    .touch-btn[aria-pressed="true"] {
+      background: var(--gold);
+      color: #16181a;
+      border-color: var(--gold);
+    }
+    .touch-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    @media (max-width: 640px) {
+      #date { padding: 5px 12px; gap: 8px; }
+      #year { font-size: 18px; }
+      #era { font-size: 11px; padding-left: 8px; letter-spacing: 0.05em; }
+      #stick { width: 96px; height: 96px; }
+      #stickKnob { width: 38px; height: 38px; }
+    }
+  </style>
+</head>
+<body class="help">
+  <canvas tabindex="0" aria-label="深圳之眼岗厦北地铁站第一人称3D场景"></canvas>
+
+  <div id="loading">
+    <div class="sign">
+      <div class="sign-top">
+        <div class="badges" aria-label="换乘线路 2 10 11 14">
+          <span class="badge b2">2</span>
+          <span class="badge b10">10</span>
+          <span class="badge b11">11</span>
+          <span class="badge b14">14</span>
+        </div>
+        <span class="sign-clock">2026 ↔ 2126</span>
+      </div>
+      <h1>岗厦北 · 深圳之眼</h1>
+      <p class="sub">GANGXIA NORTH HUB · SHENZHEN EYE</p>
+      <div class="progress-track" role="progressbar" aria-labelledby="status">
+        <div id="loadBar"></div>
+      </div>
+      <div id="status" role="status">正在初始化深圳之眼三维空间…</div>
+      <div id="rotateHint">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="14" height="10" rx="2"/><path d="M19 5a5 5 0 0 1 2 4m-2-4v3h3"/></svg>
+        <span>横屏游览视野更开阔</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="date" aria-live="polite">
+    <span id="year">2026</span>
+    <span id="era">B1F 深圳之眼 · 费马螺旋中庭</span>
+  </div>
+
+  <div id="perf" aria-hidden="true">
+    <div class="perf-head">
+      <span id="perfFps">-- FPS</span>
+      <span id="perfMode">WebGL2</span>
+    </div>
+    <svg id="perfGraph" viewBox="0 0 172 26" preserveAspectRatio="none">
+      <line x1="0" y1="9" x2="172" y2="9" stroke="#ffffff26" stroke-width="1" stroke-dasharray="2 2"/>
+      <polygon id="perfFill" fill="#f2c94c26" points=""/>
+      <polyline id="perfLine" fill="none" stroke="#f2c94c" stroke-width="1.4" stroke-linejoin="round" points=""/>
+    </svg>
+    <dl class="perf-grid">
+      <dt>Frame</dt><dd id="perfFrame">—</dd>
+      <dt>Draws</dt><dd id="perfDraws">—</dd>
+      <dt>Tris</dt><dd id="perfTris">—</dd>
+      <dt>Res</dt><dd id="perfRes">—</dd>
+    </dl>
+  </div>
+
+  <button id="returnHint" type="button" aria-keyshortcuts="T">
+    按 <kbd>T</kbd> 返回 2026 现代深圳
+  </button>
+
+  <div id="guide">
+    <button id="cross" type="button" aria-keyshortcuts="T" disabled>
+      <kbd>T</kbd><span id="destination">穿越至 2126</span>
+    </button>
+    <span><kbd>点击/拖动</kbd> 环顾</span>
+    <span><kbd>WASD</kbd> 漫游</span>
+    <span><kbd>Shift</kbd> 疾走</span>
+    <span><kbd>C</kbd> 下蹲</span>
+    <span><kbd>R</kbd> 重置</span>
+    <span><kbd>M</kbd> 静音</span>
+    <span><kbd>P</kbd> 性能</span>
+    <span><kbd>H</kbd> 隐藏</span>
+  </div>
+
+  <div id="touchUI" aria-hidden="true">
+    <div id="stick" role="presentation"><div id="stickKnob"></div></div>
+    <div id="touchActions">
+      <button id="mobileCross" type="button" hidden>穿越 2126</button>
+      <div class="touch-row">
+        <button id="btnCrouch" class="touch-btn" type="button" aria-label="下蹲" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M12 5v11M7 12l5 5 5-5M6 20h12"/></svg>
+        </button>
+        <button id="btnMute" class="touch-btn" type="button" aria-label="静音" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>
+        </button>
+        <button id="btnRestart" class="touch-btn" type="button" aria-label="重置位置">
+          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>
+        </button>
+        <button id="btnPerf" class="touch-btn" type="button" aria-label="性能监控" aria-pressed="false">FPS</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
