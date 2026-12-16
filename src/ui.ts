@@ -160,9 +160,17 @@ export class StationUI {
     document.body.classList.toggle('locked', locked)
   }
 
-  setZoneLabel(zone: 'b1f' | 'ramp' | 'b2f', age: number) {
-    const levelText =
-      zone === 'b2f' ? 'B2F 玻璃隧道 · 14/11号线' : zone === 'ramp' ? '换乘扶梯廊道' : 'B1F 深圳之眼 · 费马螺旋中庭'
+  setZoneLabel(zone: import('./geometry').StationZone, age: number) {
+    const labels: Record<import('./geometry').StationZone, string> = {
+      b1f: 'B1F 深圳之眼 · 费马螺旋中庭',
+      'b1f-line2': 'B1F 东区 · 2/8号线站台 (赤湾/小梅沙)',
+      'b1f-west': 'B1F 西区 · 深圳之眼商业街',
+      ramp: 'B1F ↔ B2F 换乘步梯 / 扶梯',
+      b2f: 'B2F 玻璃隧道 · 14号线 / 11号线站台',
+      'ramp-b3f': 'B2F ↔ B3F 10号线换乘通道',
+      b3f: 'B3F 深层站台 · 10号线 (福田口岸/双拥街)',
+    }
+    const levelText = labels[zone]
     this.eraEl.textContent = age > 0.5 ? `百年回响 · ${levelText}` : levelText
   }
 

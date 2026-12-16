@@ -262,49 +262,75 @@ export function createStationSignTexture(weathered = false): THREE.CanvasTexture
 }
 
 /**
- * B2F Platform LED arrival board texture (Line 14 Yellow or Line 11 Burgundy).
+ * Platform LED arrival board texture for Lines 2/8, 10, 11, 14.
  */
-export function createPlatformBoardTexture(line: '14' | '11', weathered = false): THREE.CanvasTexture {
+export function createPlatformBoardTexture(line: '14' | '11' | '2' | '10', weathered = false): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(768, 192)
-  const is14 = line === '14'
-  const accent = is14 ? '#f2c94c' : '#9c3678'
+  const meta: Record<string, { accent: string; fg: string; title: string; sub: string; eta: string }> = {
+    '14': {
+      accent: '#f2c94c',
+      fg: '#151515',
+      title: '14号线  往 沙田方向',
+      sub: 'LINE 14  TO SHATIAN  ·  GoA4 AUTOMATED',
+      eta: '本次列车 进站中   ·   下班 02:30',
+    },
+    '11': {
+      accent: '#9c3678',
+      fg: '#ffffff',
+      title: '11号线  往 机场北 / 碧头',
+      sub: 'LINE 11  AIRPORT EXPRESS  ·  TO BITOU',
+      eta: '本次列车 01:15   ·   下班 04:00',
+    },
+    '2': {
+      accent: '#d96b27',
+      fg: '#ffffff',
+      title: '2/8号线  往 赤湾 / 小梅沙',
+      sub: 'LINE 2/8  TO CHIWAN / XIAOMEISHA',
+      eta: '本次列车 00:50   ·   下班 03:20',
+    },
+    '10': {
+      accent: '#e95d88',
+      fg: '#ffffff',
+      title: '10号线  往 福田口岸 / 双拥街',
+      sub: 'LINE 10  TO FUTIAN CHECKPOINT / SHUANGYONG ST',
+      eta: '本次列车 01:05   ·   下班 03:45',
+    },
+  }
+  const m = meta[line]
 
   ctx.fillStyle = weathered ? '#171a18' : '#0c1117'
   ctx.fillRect(0, 0, 768, 192)
 
-  ctx.fillStyle = weathered ? '#484a42' : accent
+  ctx.fillStyle = weathered ? '#484a42' : m.accent
   ctx.fillRect(0, 0, 18, 192)
 
   if (!weathered) {
-    // Line badge
-    ctx.fillStyle = accent
+    ctx.fillStyle = m.accent
     ctx.beginPath()
     ctx.roundRect(40, 38, 84, 58, 10)
     ctx.fill()
-    ctx.fillStyle = is14 ? '#151515' : '#ffffff'
+    ctx.fillStyle = m.fg
     ctx.font = '700 34px "Inter", sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(line, 82, 68)
+    ctx.fillText(line === '2' ? '2/8' : line, 82, 68)
 
     ctx.textAlign = 'left'
     ctx.fillStyle = '#f5f7fa'
     ctx.font = '700 34px "PingFang SC", "Noto Sans SC", sans-serif'
-    ctx.fillText(is14 ? '14号线  往 沙田方向' : '11号线  往 机场北 / 碧头', 146, 66)
+    ctx.fillText(m.title, 146, 66)
 
     ctx.fillStyle = '#9db0c4'
     ctx.font = '500 22px "Inter", sans-serif'
-    ctx.fillText(is14 ? 'LINE 14  TO SHATIAN  ·  GoA4 AUTOMATED' : 'LINE 11  AIRPORT EXPRESS  ·  TO BITOU', 146, 104)
+    ctx.fillText(m.sub, 146, 104)
 
-    // Live ETA LED
     ctx.fillStyle = '#5ef2a0'
     ctx.font = '600 24px "PingFang SC", monospace'
-    ctx.fillText(is14 ? '本次列车 进站中   ·   下班 02:30' : '本次列车 01:15   ·   下班 04:00', 42, 156)
+    ctx.fillText(m.eta, 42, 156)
   } else {
-    // Dark cracked screen with faint dead pixels
     ctx.fillStyle = 'rgba(120, 130, 115, 0.25)'
     ctx.font = '600 30px "PingFang SC", sans-serif'
-    ctx.fillText(is14 ? '14号线  [信号中断]' : '11号线  [已停运]', 48, 86)
+    ctx.fillText(`${line}号线  [信号中断]`, 48, 86)
     ctx.strokeStyle = 'rgba(200,220,210,0.18)'
     ctx.lineWidth = 2
     ctx.beginPath()
@@ -319,38 +345,53 @@ export function createPlatformBoardTexture(line: '14' | '11', weathered = false)
 }
 
 /**
- * Platform Screen Door (PSD) continuous route-map fascia for Line 14 & Line 11.
+ * Platform Screen Door (PSD) continuous route-map fascia for Lines 2/8, 10, 11, 14.
  */
-export function createPSDHeaderTexture(line: '14' | '11', weathered = false): THREE.CanvasTexture {
+export function createPSDHeaderTexture(line: '14' | '11' | '2' | '10', weathered = false): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(1024, 128)
-  const is14 = line === '14'
-  const accent = is14 ? '#f2c94c' : '#8f2d6c'
+  const config: Record<string, { accent: string; title: string; stations: string[] }> = {
+    '14': {
+      accent: '#f2c94c',
+      title: '14号线 · 岗厦北 Gangxia North',
+      stations: ['岗厦北', '黄木岗', '罗湖北', '布吉', '石芽岭', '大运', '锦龙', '沙田'],
+    },
+    '11': {
+      accent: '#8f2d6c',
+      title: '11号线 · 岗厦北 Gangxia North',
+      stations: ['碧头', '松岗', '沙井', '机场', '宝安', '前海湾', '车公庙', '福田', '岗厦北'],
+    },
+    '2': {
+      accent: '#d96b27',
+      title: '2/8号线 · 岗厦北 Gangxia North',
+      stations: ['赤湾', '世界之窗', '福田', '市民中心', '岗厦北', '华强北', '大剧院', '小梅沙'],
+    },
+    '10': {
+      accent: '#e95d88',
+      title: '10号线 · 岗厦北 Gangxia North',
+      stations: ['福田口岸', '福民', '岗厦', '岗厦北', '莲花村', '冬瓜岭', '华为', '双拥街'],
+    },
+  }
+  const cfg = config[line]
 
   ctx.fillStyle = weathered ? '#252824' : '#f4f5f7'
   ctx.fillRect(0, 0, 1024, 128)
 
-  // Colored line stripe along top
-  ctx.fillStyle = weathered ? '#4e5045' : accent
+  ctx.fillStyle = weathered ? '#4e5045' : cfg.accent
   ctx.fillRect(0, 0, 1024, 24)
 
   if (!weathered) {
-    // Route line bar with station dots
-    ctx.fillStyle = accent
+    ctx.fillStyle = cfg.accent
     ctx.fillRect(48, 72, 928, 6)
 
-    const stations = is14
-      ? ['岗厦北', '黄木岗', '罗湖北', '布吉', '石芽岭', '大运', '锦龙', '沙田']
-      : ['碧头', '松岗', '沙井', '机场', '宝安', '前海湾', '车公庙', '福田', '岗厦北']
-
-    stations.forEach((name, idx) => {
-      const x = 68 + (idx / (stations.length - 1)) * 888
+    cfg.stations.forEach((name, idx) => {
+      const x = 68 + (idx / (cfg.stations.length - 1)) * 888
       const isCurrent = name === '岗厦北'
       ctx.beginPath()
       ctx.arc(x, 75, isCurrent ? 11 : 7, 0, Math.PI * 2)
       ctx.fillStyle = isCurrent ? '#e63946' : '#ffffff'
       ctx.fill()
       ctx.lineWidth = 3
-      ctx.strokeStyle = isCurrent ? '#ffffff' : accent
+      ctx.strokeStyle = isCurrent ? '#ffffff' : cfg.accent
       ctx.stroke()
 
       ctx.fillStyle = isCurrent ? '#11161c' : '#3a424d'
@@ -359,17 +400,113 @@ export function createPSDHeaderTexture(line: '14' | '11', weathered = false): TH
       ctx.fillText(name, x, 108)
     })
 
-    // Line title
     ctx.textAlign = 'left'
     ctx.fillStyle = '#182028'
     ctx.font = '700 22px "PingFang SC", sans-serif'
-    ctx.fillText(is14 ? '14号线 · 岗厦北 Gangxia North' : '11号线 · 岗厦北 Gangxia North', 48, 52)
+    ctx.fillText(cfg.title, 48, 52)
   }
 
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
   tex.wrapS = THREE.RepeatWrapping
   tex.repeat.set(3, 1)
+  return tex
+}
+
+/**
+ * Detailed Line Entrance Portal Totem / Header (每条地铁线入口详情牌: 线路徽章、方向、楼层、首末班车).
+ */
+export function createLineEntranceTotemTexture(
+  line: '14' | '11' | '2' | '10',
+  weathered = false
+): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 768)
+  const info: Record<
+    string,
+    { accent: string; fg: string; name: string; en: string; level: string; dirs: string[]; hours: string }
+  > = {
+    '14': {
+      accent: '#f2c94c',
+      fg: '#151515',
+      name: '14号线',
+      en: 'LINE 14 · GoA4 AUTOMATED',
+      level: 'B2F 站台（下行步梯/扶梯）',
+      dirs: ['往 沙田 Shatian', '途经：黄木岗 · 布吉 · 大运'],
+      hours: '首末班：06:00 — 23:30',
+    },
+    '11': {
+      accent: '#7b265c',
+      fg: '#ffffff',
+      name: '11号线',
+      en: 'LINE 11 · AIRPORT EXPRESS',
+      level: 'B2F 站台（下行步梯/扶梯）',
+      dirs: ['往 机场北 / 碧头 Bitou', '商务车厢 · 30分钟直达机场'],
+      hours: '首末班：06:15 — 23:45',
+    },
+    '2': {
+      accent: '#d96b27',
+      fg: '#ffffff',
+      name: '2/8号线',
+      en: 'LINE 2/8 · EAST CONCOURSE',
+      level: 'B1F 东区直达站台',
+      dirs: ['往 赤湾 Chiwan', '往 小梅沙 Xiaomeisha'],
+      hours: '首末班：06:10 — 23:35',
+    },
+    '10': {
+      accent: '#e95d88',
+      fg: '#ffffff',
+      name: '10号线',
+      en: 'LINE 10 · B3F DEEP PLATFORM',
+      level: 'B3F 站台（B2F节点下行换乘）',
+      dirs: ['往 福田口岸 Futian Checkpoint', '往 双拥街 Shuangyong St'],
+      hours: '首末班：06:15 — 23:30',
+    },
+  }
+  const m = info[line]
+
+  ctx.fillStyle = weathered ? '#1e221e' : '#121a22'
+  ctx.fillRect(0, 0, 512, 768)
+
+  // Signature line-colored top banner
+  ctx.fillStyle = weathered ? '#3a3f3a' : m.accent
+  ctx.fillRect(0, 0, 512, 196)
+
+  ctx.textAlign = 'center'
+  ctx.fillStyle = weathered ? '#9ca298' : m.fg
+  ctx.font = '800 84px "PingFang SC", "Inter", sans-serif'
+  ctx.fillText(m.name, 256, 108)
+
+  ctx.font = '600 24px "Inter", sans-serif'
+  ctx.fillText(m.en, 256, 162)
+
+  // Level & direction details
+  ctx.textAlign = 'left'
+  ctx.fillStyle = weathered ? '#7c847a' : m.accent
+  ctx.font = '700 28px "PingFang SC", sans-serif'
+  ctx.fillText(m.level, 36, 272)
+
+  ctx.fillStyle = weathered ? '#8e948a' : '#f4f6f8'
+  ctx.font = '600 32px "PingFang SC", sans-serif'
+  ctx.fillText(m.dirs[0], 36, 366)
+  ctx.font = '500 26px "PingFang SC", sans-serif'
+  ctx.fillStyle = weathered ? '#687066' : '#c0cddb'
+  ctx.fillText(m.dirs[1], 36, 424)
+
+  // Divider & timetable
+  ctx.fillStyle = 'rgba(255,255,255,0.16)'
+  ctx.fillRect(36, 490, 440, 3)
+
+  ctx.fillStyle = weathered ? '#7c847a' : '#5ef2a0'
+  ctx.font = '600 26px "PingFang SC", monospace'
+  ctx.fillText(m.hours, 36, 558)
+
+  ctx.fillStyle = weathered ? '#60665e' : '#9fb0c2'
+  ctx.font = '500 22px "PingFang SC", sans-serif'
+  ctx.fillText('无障碍直梯 · 卫生间 · 客服中心', 36, 624)
+  ctx.fillText('GANGXIA NORTH SUPER HUB', 36, 686)
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
   return tex
 }
 

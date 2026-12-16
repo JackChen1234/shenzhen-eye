@@ -16,6 +16,7 @@ import {
   TUNNEL_HALF_W,
   WEST_RAMP,
 } from './geometry'
+import { buildMultiLinePlatforms } from './platforms'
 import {
   createElevatorShaft,
   createFareGateRow,
@@ -324,32 +325,34 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
       wing.add(sideWall)
     }
 
-    // End wall + backlit directional portal sign
-    const endWall = new THREE.Mesh(
-      new THREE.BoxGeometry(axis === 'x' ? 0.5 : halfWidth * 2 + 0.8, 5.8, axis === 'z' ? 0.5 : halfWidth * 2 + 0.8),
-      wallMat
-    )
-    endWall.position.set(axis === 'x' ? dir * (endDist + 0.25) : 0, 2.9, axis === 'z' ? dir * (endDist + 0.25) : 0)
-    wing.add(endWall)
+    // End wall + backlit directional portal sign (skip solid end wall on East Wing where Line 2/8 PSDs open)
+    if (!(axis === 'x' && dir === 1)) {
+      const endWall = new THREE.Mesh(
+        new THREE.BoxGeometry(axis === 'x' ? 0.5 : halfWidth * 2 + 0.8, 5.8, axis === 'z' ? 0.5 : halfWidth * 2 + 0.8),
+        wallMat
+      )
+      endWall.position.set(axis === 'x' ? dir * (endDist + 0.25) : 0, 2.9, axis === 'z' ? dir * (endDist + 0.25) : 0)
+      wing.add(endWall)
 
-    const portalTex = createServiceSignTexture(title, sub, is2126)
-    const portalSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(7.2, 1.8),
-      new THREE.MeshStandardMaterial({
-        map: portalTex,
-        emissive: is2126 ? 0x0a0d0a : 0xffffff,
-        emissiveMap: portalTex,
-        emissiveIntensity: is2126 ? 0.08 : 0.72,
-      })
-    )
-    portalSign.position.set(
-      axis === 'x' ? dir * (endDist - 0.1) : 0,
-      3.8,
-      axis === 'z' ? dir * (endDist - 0.1) : 0
-    )
-    if (axis === 'x') portalSign.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2
-    else if (dir > 0) portalSign.rotation.y = Math.PI
-    wing.add(portalSign)
+      const portalTex = createServiceSignTexture(title, sub, is2126)
+      const portalSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(7.2, 1.8),
+        new THREE.MeshStandardMaterial({
+          map: portalTex,
+          emissive: is2126 ? 0x0a0d0a : 0xffffff,
+          emissiveMap: portalTex,
+          emissiveIntensity: is2126 ? 0.08 : 0.72,
+        })
+      )
+      portalSign.position.set(
+        axis === 'x' ? dir * (endDist - 0.1) : 0,
+        3.8,
+        axis === 'z' ? dir * (endDist - 0.1) : 0
+      )
+      if (axis === 'x') portalSign.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2
+      else if (dir > 0) portalSign.rotation.y = Math.PI
+      wing.add(portalSign)
+    }
 
     // Warm wing illumination
     const wingLight = new THREE.PointLight(is2126 ? 0x7ea084 : 0xfff0d8, is2126 ? 10 : 22, 32, 1.4)
@@ -1235,6 +1238,18 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
     b2Light.position.set(0, B2F_Y + 3.8, z)
     group.add(b2Light)
   }
+
+  // Mount Line 2/8 East Platform, B2F->B3F Transfer Stairs, B3F Line 10 Platform & 4 Line Entrances
+  group.add(
+    buildMultiLinePlatforms(era, {
+      floor: floorMat,
+      wall: wallMat,
+      darkMetal: darkMetalMat,
+      glass: glassMat,
+      tactile: tactileMat,
+      props: propMats,
+    })
+  )
 
   return {
     group,

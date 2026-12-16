@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { B2F_Y, TRACK_11_X, TRACK_14_X } from './geometry'
+import { B1F_Y, B2F_Y, B3F_Y, TRACK_10_Z, TRACK_11_X, TRACK_14_X, TRACK_2_X } from './geometry'
 
 export interface TrainTelemetry {
   x: number
@@ -14,7 +14,7 @@ export interface TrainSystem {
   update: (dt: number, elapsed: number) => { line14: TrainTelemetry; line11: TrainTelemetry }
 }
 
-function createTrainDestTexture(line: '14' | '11', weathered: boolean): THREE.CanvasTexture {
+function createTrainDestTexture(line: '14' | '11' | '2' | '10', weathered: boolean): THREE.CanvasTexture {
   const c = document.createElement('canvas')
   c.width = 256
   c.height = 64
@@ -22,11 +22,17 @@ function createTrainDestTexture(line: '14' | '11', weathered: boolean): THREE.Ca
   ctx.fillStyle = '#0b0e12'
   ctx.fillRect(0, 0, 256, 64)
   if (!weathered) {
-    ctx.fillStyle = line === '14' ? '#ffcf40' : '#ff6b9d'
+    const map: Record<string, { color: string; text: string }> = {
+      '14': { color: '#ffcf40', text: '14 往沙田 Shatian' },
+      '11': { color: '#ff6b9d', text: '11 往碧头 Bitou' },
+      '2': { color: '#ff9248', text: '2/8 往赤湾 Chiwan' },
+      '10': { color: '#ff70a6', text: '10 往福田口岸' },
+    }
+    ctx.fillStyle = map[line].color
     ctx.font = '700 26px "PingFang SC", "Inter", sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(line === '14' ? '14 往沙田 Shatian' : '11 往碧头 Bitou', 128, 33)
+    ctx.fillText(map[line].text, 128, 33)
   }
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
@@ -34,11 +40,9 @@ function createTrainDestTexture(line: '14' | '11', weathered: boolean): THREE.Ca
 }
 
 /**
- * Builds a realistic 4-car Shenzhen Metro train consist.
- * Line 14: Yellow livery (#F2C94C, GoA4 automated)
- * Line 11: Burgundy/Purple livery (#8C2D6B, Airport Express)
+ * Builds a realistic 4-car Shenzhen Metro train consist for Lines 2/8, 10, 11, 14.
  */
-function createMetroTrain(liveryHex: number, line: '14' | '11', weathered = false): THREE.Group {
+function createMetroTrain(liveryHex: number, line: '14' | '11' | '2' | '10', weathered = false): THREE.Group {
   const train = new THREE.Group()
   const carLen = 11.6
   const carGap = 0.42
@@ -312,11 +316,21 @@ export function buildTrains(): TrainSystem {
   const train11Mesh = createMetroTrain(0x8c2d6c, '11', false)
   group2026.add(train11Mesh)
 
+  // 2026 Line 2/8 (B1F East Wing Track, Orange #D96B27, traveling along Z)
+  const train2Mesh = createMetroTrain(0xd96b27, '2', false)
+  train2Mesh.rotation.y = Math.PI
+  group2026.add(train2Mesh)
+
+  // 2026 Line 10 (B3F Deep Perpendicular Track, Pink #E95D88, traveling along X!)
+  const train10Mesh = createMetroTrain(0xe95d88, '10', false)
+  train10Mesh.rotation.y = Math.PI / 2
+  group2026.add(train10Mesh)
+
   const runner14: TrainRunner = {
     mesh: train14Mesh,
     x: TRACK_14_X,
     dir: 1,
-    phase: 3.5, // Arrives shortly after user spawns!
+    phase: 3.5,
     cycleDuration: 30,
     prevStopped: false,
     z: -60,
@@ -327,12 +341,25 @@ export function buildTrains(): TrainSystem {
     mesh: train11Mesh,
     x: TRACK_11_X,
     dir: -1,
-    phase: 17.5, // Staggered schedule so trains glide past alternately
+    phase: 17.5,
     cycleDuration: 34,
     prevStopped: false,
     z: 60,
     speed: 0,
   }
+
+  const runner2: TrainRunner = {
+    mesh: train2Mesh,
+    x: TRACK_2_X,
+    dir: 1,
+    phase: 8.0,
+    cycleDuration: 28,
+    prevStopped: false,
+    z: -50,
+    speed: 0,
+  }
+
+  let phase10 = 6.0
 
   // 2126 Derelict Line 14 Train resting silently inside the B2F glass tunnel
   const derelict = createMetroTrain(0xf2c94c, '14', true)
@@ -352,6 +379,26 @@ export function buildTrains(): TrainSystem {
     update(dt: number, elapsed: number) {
       const line14 = updateRunner(runner14, dt)
       const line11 = updateRunner(runner11, dt)
+
+      // Update Line 2/8 on B1F East Wing elevation
+      updateRunner(runner2, dt)
+      train2Mesh.position.y = B1F_Y - 0.35
+
+      // Update Line 10 perpendicular along X on B3F
+      phase10 = (phase10 + dt) % 32
+      let x10 = 0
+      if (phase10 < 8.5) {
+        const u = phase10 / 8.5
+        x10 = -95 * (1 - (1 - Math.pow(1 - u, 3)))
+      } else if (phase10 < 15.0) {
+        x10 = 0
+      } else if (phase10 < 23.5) {
+        const u = (phase10 - 15.0) / 8.5
+        x10 = 95 * Math.pow(u, 3)
+      } else {
+        x10 = 115
+      }
+      train10Mesh.position.set(x10, B3F_Y - 0.35, TRACK_10_Z)
 
       // Subtle erratic flicker on the 2126 derelict emergency light
       const pulse = 0.55 + 0.45 * Math.sin(elapsed * 2.4) * Math.sin(elapsed * 7.3)

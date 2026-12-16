@@ -17,7 +17,7 @@ async function init() {
 
   let targetAge = startIn2126 ? 1 : 0
   let currentAge = targetAge
-  let lastZone: 'b1f' | 'ramp' | 'b2f' = 'b1f'
+  let lastZone: import('./geometry').StationZone = 'b1f'
 
   const sound = new Soundscape()
 
