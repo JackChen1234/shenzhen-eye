@@ -41,6 +41,7 @@ import {
   createTactileTextures,
   createTerrazzoTextures,
   createWallTileTextures,
+  loadArtTexture,
 } from './textures'
 
 export interface StationBuildResult {
@@ -367,17 +368,38 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
   buildWing('z', -1, 24.5, 46, 8.4, '北大厅 · 13-16号出入口', 'NORTH CONCOURSE · SHENNAN BLVD', false)
   buildWing('z', 1, 24.5, 46, 8.4, '南连廊 · 通往岗厦站', 'SOUTH CORRIDOR · EXITS 8-11 · LINE 1', false)
 
-  // --- WEST WING INTERIOR: City Hub Commercial Shopfronts + Cafe Seating ---
-  const westShops: { x: number; z: number; name: string; sub: string; bg: string; accent: string }[] = [
-    { x: -34, z: -9.3, name: '奈雪的茶 NAYUKI', sub: 'TEA & BAKERY · CITY HUB', bg: '#1b3b2b', accent: '#90be6d' },
-    { x: -44, z: -9.3, name: '7-ELEVEn 便利店', sub: '24H CONVENIENCE STORE', bg: '#1d2d44', accent: '#f77f00' },
-    { x: -34, z: 9.3, name: 'STARBUCKS COFFEE', sub: 'RESERVE · GANGXIA NORTH', bg: '#153224', accent: '#52b788' },
-    { x: -44, z: 9.3, name: '深圳通 · 文创馆', sub: 'SHENZHEN TRANSIT GALLERY', bg: '#14213d', accent: '#fca311' },
+  // --- WEST WING INTERIOR: City Hub AI-Painted Anime Shopfronts + Cafe Seating ---
+  const shopTeaTex = loadArtTexture('shop_tea.webp')
+  const shopConvTex = loadArtTexture('shop_conv.webp')
+  const makeShopFacadeMat = (tex: THREE.Texture) =>
+    new THREE.MeshStandardMaterial({
+      map: tex,
+      emissive: is2126 ? 0x050705 : 0xffffff,
+      emissiveMap: tex,
+      emissiveIntensity: is2126 ? 0.06 : 0.42,
+      roughness: 0.18,
+    })
+  const shopTeaMat = makeShopFacadeMat(shopTeaTex)
+  const shopConvMat = makeShopFacadeMat(shopConvTex)
+
+  const westShops: { x: number; z: number; name: string; sub: string; bg: string; accent: string; kind: 'tea' | 'conv' }[] = [
+    { x: -34, z: -9.3, name: '奈雪的茶 NAYUKI', sub: 'TEA & BAKERY · CITY HUB', bg: '#1b3b2b', accent: '#90be6d', kind: 'tea' },
+    { x: -44, z: -9.3, name: '7-ELEVEn 便利店', sub: '24H CONVENIENCE STORE', bg: '#1d2d44', accent: '#f77f00', kind: 'conv' },
+    { x: -34, z: 9.3, name: 'STARBUCKS COFFEE', sub: 'RESERVE · GANGXIA NORTH', bg: '#153224', accent: '#52b788', kind: 'tea' },
+    { x: -44, z: 9.3, name: '深圳通 · 咖啡便利', sub: 'SHENZHEN TRANSIT CAFE', bg: '#14213d', accent: '#fca311', kind: 'conv' },
   ]
   for (const s of westShops) {
     const faceSign = s.z < 0 ? 1 : -1
-    const windowBox = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.0, 0.14), shopGlowMat)
-    windowBox.position.set(s.x, 1.5, s.z)
+    const facadeMat = s.kind === 'tea' ? shopTeaMat : shopConvMat
+    const windowBox = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.2, 0.14), [
+      darkMetalMat,
+      darkMetalMat,
+      darkMetalMat,
+      darkMetalMat,
+      facadeMat,
+      facadeMat,
+    ])
+    windowBox.position.set(s.x, 1.6, s.z)
     group.add(windowBox)
 
     const sTex = createShopSignTexture(s.name, s.sub, s.bg, s.accent, is2126)
@@ -390,7 +412,7 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
         emissiveIntensity: is2126 ? 0.06 : 0.65,
       })
     )
-    signBoard.position.set(s.x, 3.65, s.z + faceSign * 0.12)
+    signBoard.position.set(s.x, 3.85, s.z + faceSign * 0.12)
     if (faceSign < 0) signBoard.rotation.y = Math.PI
     group.add(signBoard)
 
@@ -448,11 +470,6 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
 
   // --- SOUTH WING INTERIOR: City Cultural Lightboxes & Seating ---
   for (const sz of [31, 38]) {
-    for (const sx of [-8.25, 8.25]) {
-      const lightbox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.5, 4.4), shopGlowMat)
-      lightbox.position.set(sx, 2.0, sz)
-      group.add(lightbox)
-    }
     const sBench = createMetroBench(propMats)
     sBench.position.set(0, 0, sz)
     sBench.rotation.y = Math.PI / 2
@@ -461,19 +478,17 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
 
   // --- REALISTIC WING-FLAP FARE GATES & SECURITY CHECKPOINTS (West & East Thresholds) ---
   for (const side of [-1, 1]) {
-    // Wing-flap fare gate row (7 units = 6 passage lanes)
     const gates = createFareGateRow(7, 1.32, propMats)
     gates.position.set(side * 25.5, 0, 0)
     group.add(gates)
 
-    // Security Checkpoint (X-ray baggage scanner + walk-through metal detector) outside the gates
     const sec = createSecurityCheckpoint(propMats)
     sec.position.set(side * 29.2, 0, side > 0 ? 3.2 : -3.2)
     if (side < 0) sec.rotation.y = Math.PI
     group.add(sec)
   }
 
-  // --- ILLUMINATED ADVERTISING BILLBOARDS (地铁灯箱广告牌) ---
+  // --- ILLUMINATED ANIME-ART ADVERTISING BILLBOARDS (AI新海诚风地铁灯箱广告牌) ---
   const addBillboard = (
     x: number,
     y: number,
@@ -482,17 +497,18 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
     headline: string,
     subline: string,
     c1: string,
-    c2: string
+    c2: string,
+    artFile: string
   ) => {
-    const tex = createBillboardTexture(headline, subline, c1, c2, is2126)
+    const tex = createBillboardTexture(headline, subline, c1, c2, is2126, artFile)
     const adMat = new THREE.MeshStandardMaterial({
       map: tex,
       emissive: is2126 ? 0x060806 : 0xffffff,
       emissiveMap: tex,
-      emissiveIntensity: is2126 ? 0.06 : 0.58,
-      roughness: 0.2,
+      emissiveIntensity: is2126 ? 0.06 : 0.56,
+      roughness: 0.18,
     })
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.95, 0.14), [
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.1, 0.14), [
       darkMetalMat,
       darkMetalMat,
       darkMetalMat,
@@ -505,21 +521,23 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
     group.add(frame)
   }
 
-  // North & South wing wall billboards
-  addBillboard(-8.15, 2.2, -31, Math.PI / 2, '2026 深圳设计周', 'SHENZHEN DESIGN WEEK · FUTIAN', '#142850', '#27496d')
-  addBillboard(-8.15, 2.2, -39, Math.PI / 2, '大湾区 · 轨道上的都市', 'GREATER BAY AREA METRO', '#1b4332', '#2d6a4f')
-  addBillboard(8.15, 2.2, 31, -Math.PI / 2, '深圳之眼 · 城市客厅', 'EYE OF SHENZHEN · CITY HUB', '#3c096c', '#7b2cbf')
-  addBillboard(-8.15, 2.2, 38, Math.PI / 2, '平安金融中心 · 云端观景', 'PING AN FINANCE CENTRE 116F', '#003049', '#0077b6')
+  // North & South wing wall anime billboards
+  addBillboard(-8.15, 2.2, -31, Math.PI / 2, '2026 深圳设计周', 'SHENZHEN DESIGN WEEK · FUTIAN', '#142850', '#27496d', 'poster_pingan.webp')
+  addBillboard(-8.15, 2.2, -39, Math.PI / 2, '大湾区 · 轨道上的都市', 'GREATER BAY AREA METRO', '#1b4332', '#2d6a4f', 'poster_metro.webp')
+  addBillboard(8.15, 2.2, 31, -Math.PI / 2, '一息 · 深圳夏日冰茶', 'CITY HUB ARTISAN TEA', '#3c096c', '#7b2cbf', 'poster_tea.webp')
+  addBillboard(-8.15, 2.2, 31, Math.PI / 2, '平安金融中心 · 云端观景', 'PING AN FINANCE CENTRE 116F', '#003049', '#0077b6', 'poster_pingan.webp')
+  addBillboard(8.15, 2.2, 38, -Math.PI / 2, '14号线 · 疾驰都市绿廊', 'LINE 14 AUTOMATED EXPRESS', '#142850', '#27496d', 'poster_metro.webp')
+  addBillboard(-8.15, 2.2, 38, Math.PI / 2, '深圳之眼 · 城市客厅', 'EYE OF SHENZHEN · CITY HUB', '#1b4332', '#2d6a4f', 'poster_tea.webp')
 
-  // East wing wall billboards
-  addBillboard(35, 2.2, 9.15, Math.PI, '14号线 GoA4 全自动运行', '55 MIN TO SHATIAN · WIRELESS CHARGING', '#9e2a2b', '#e09f3e')
-  addBillboard(44, 2.2, 9.15, Math.PI, '11号线 机场快线', '30 MIN EXPRESS TO BAOAN AIRPORT', '#4a154b', '#8c2d6b')
+  // East wing wall anime billboards
+  addBillboard(35, 2.2, 9.15, Math.PI, '14号线 GoA4 全自动运行', '55 MIN TO SHATIAN · WIRELESS CHARGING', '#9e2a2b', '#e09f3e', 'poster_metro.webp')
+  addBillboard(44, 2.2, 9.15, Math.PI, '平安金融中心 · 福田日落', 'FUTIAN CBD GOLDEN HOUR', '#4a154b', '#8c2d6b', 'poster_pingan.webp')
 
-  // B2F platform outer wall billboards
-  addBillboard(-12.9, B2F_Y + 2.1, -8, Math.PI / 2, '深圳地铁 · 岗厦北枢纽', 'GANGXIA NORTH SUPER HUB', '#0f4c5c', '#1b7f79')
-  addBillboard(-12.9, B2F_Y + 2.1, 8, Math.PI / 2, '卓悦中心 ONE AVENUE', 'EXIT 4 · 5 MIN WALK', '#3d348b', '#7678ed')
-  addBillboard(12.9, B2F_Y + 2.1, -8, -Math.PI / 2, '深圳之眼购物中心', '62,000 SQM CITY HUB', '#6a040f', '#d00000')
-  addBillboard(12.9, B2F_Y + 2.1, 8, -Math.PI / 2, '市民中心公园 · 夜景', 'CIVIC CENTER · 1 STOP LINE 2', '#184e77', '#1e6091')
+  // B2F platform outer wall anime billboards
+  addBillboard(-12.9, B2F_Y + 2.1, -8, Math.PI / 2, '深圳地铁 · 岗厦北枢纽', 'GANGXIA NORTH SUPER HUB', '#0f4c5c', '#1b7f79', 'poster_pingan.webp')
+  addBillboard(-12.9, B2F_Y + 2.1, 8, Math.PI / 2, '夏日青柠冰茶 · 西区商业街', 'CITY HUB WEST · EXITS 2-6', '#3d348b', '#7678ed', 'poster_tea.webp')
+  addBillboard(12.9, B2F_Y + 2.1, -8, -Math.PI / 2, '14号线 · 穿行深圳蓝天', 'LINE 14 · 120 KM/H EXPRESS', '#6a040f', '#d00000', 'poster_metro.webp')
+  addBillboard(12.9, B2F_Y + 2.1, 8, -Math.PI / 2, '市民中心 · 福田天际线', 'CIVIC CENTER · 1 STOP LINE 2', '#184e77', '#1e6091', 'poster_pingan.webp')
 
   // --- SUSPENDED DIRECTIONAL WAYFINDING SIGNS (地铁导向指示牌) ---
   const addDirSign = (

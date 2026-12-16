@@ -694,124 +694,115 @@ export function createShopSignTexture(
   return tex
 }
 
+const texLoader = new THREE.TextureLoader()
+
 /**
- * High-resolution 1024x512 anime-illustrated backlit advertising billboard (地铁灯箱广告牌)
- * with paper/acrylic micro-grain, custom graphic composition, and inner lightbox vignette.
+ * Loads an AI-generated Makoto-Shinkai anime artwork from public/art/*.webp.
+ */
+export function loadArtTexture(filename: string): THREE.Texture {
+  const tex = texLoader.load(`${import.meta.env.BASE_URL}art/${filename}`)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 8
+  return tex
+}
+
+/**
+ * High-resolution 1024x512 anime-illustrated backlit advertising billboard (地铁灯箱广告牌).
+ * When `artFile` is provided, composites the AI Makoto-Shinkai illustration underneath
+ * crisp Chinese editorial typography and a recessed lightbox perimeter shadow.
  */
 export function createBillboardTexture(
   headline: string,
   subline: string,
   c1: string,
   c2: string,
-  weathered = false
+  weathered = false,
+  artFile?: string
 ): THREE.CanvasTexture {
   const w = 1024
   const h = 512
   const [c, ctx] = makeCanvas(w, h)
   const rand = seededRandom(headline.charCodeAt(0) * 137 + headline.length * 31)
 
+  const drawOverlayAndFrame = (hasArt: boolean) => {
+    if (hasArt) {
+      // Soft dark gradient scrim on left side so editorial Chinese title pops cleanly over artwork
+      const scrim = ctx.createLinearGradient(0, 0, w * 0.72, 0)
+      scrim.addColorStop(0, weathered ? 'rgba(14,18,15,0.84)' : 'rgba(10,18,32,0.72)')
+      scrim.addColorStop(0.65, weathered ? 'rgba(14,18,15,0.52)' : 'rgba(10,18,32,0.22)')
+      scrim.addColorStop(1, 'rgba(10,18,32,0)')
+      ctx.fillStyle = scrim
+      ctx.fillRect(0, 0, w, h)
+    }
+
+    // Editorial typography block (left side)
+    ctx.fillStyle = weathered ? '#585c52' : '#f2c94c'
+    ctx.fillRect(54, 140, 74, 6)
+
+    ctx.textAlign = 'left'
+    ctx.fillStyle = weathered ? '#9ca298' : '#ffffff'
+    ctx.font = '700 58px "PingFang SC", "Noto Serif SC", "Microsoft YaHei", sans-serif'
+    ctx.fillText(headline, 54, 220)
+
+    ctx.fillStyle = weathered ? '#72786e' : 'rgba(255,248,236,0.92)'
+    ctx.font = '500 25px "Inter", "PingFang SC", sans-serif'
+    ctx.fillText(subline, 54, 276)
+
+    // Bottom editorial badge bar
+    ctx.fillStyle = weathered ? 'rgba(16,20,16,0.72)' : 'rgba(10, 16, 26, 0.62)'
+    ctx.fillRect(0, h - 68, w, 68)
+    ctx.fillStyle = weathered ? '#7c847a' : '#f2c94c'
+    ctx.font = '600 21px "Inter", "PingFang SC", sans-serif'
+    ctx.fillText('SHENZHEN METRO · GANGXIA NORTH HUB  |  深圳之眼', 54, h - 26)
+
+    if (weathered) {
+      // Century-old muted patina veil
+      ctx.fillStyle = 'rgba(28, 36, 30, 0.45)'
+      ctx.fillRect(0, 0, w, h)
+    }
+
+    // Lightbox inner perimeter shadow (simulates recessed metal frame + uneven LED backlight)
+    const vTop = ctx.createLinearGradient(0, 0, 0, h)
+    vTop.addColorStop(0, 'rgba(10,14,18,0.44)')
+    vTop.addColorStop(0.08, 'rgba(10,14,18,0)')
+    vTop.addColorStop(0.92, 'rgba(10,14,18,0)')
+    vTop.addColorStop(1, 'rgba(10,14,18,0.46)')
+    ctx.fillStyle = vTop
+    ctx.fillRect(0, 0, w, h)
+
+    const vSide = ctx.createLinearGradient(0, 0, w, 0)
+    vSide.addColorStop(0, 'rgba(10,14,18,0.34)')
+    vSide.addColorStop(0.05, 'rgba(10,14,18,0)')
+    vSide.addColorStop(0.95, 'rgba(10,14,18,0)')
+    vSide.addColorStop(1, 'rgba(10,14,18,0.34)')
+    ctx.fillStyle = vSide
+    ctx.fillRect(0, 0, w, h)
+  }
+
+  // Fallback gradient while WebP image loads
   const g = ctx.createLinearGradient(0, 0, w, h)
   g.addColorStop(0, weathered ? '#222622' : c1)
   g.addColorStop(1, weathered ? '#181c18' : c2)
   ctx.fillStyle = g
   ctx.fillRect(0, 0, w, h)
-
-  // Glowing sunset / atmospheric sun disc & bokeh
-  const sunG = ctx.createRadialGradient(w * 0.76, h * 0.42, 16, w * 0.76, h * 0.42, 270)
-  sunG.addColorStop(0, weathered ? 'rgba(255,255,255,0.06)' : 'rgba(255,244,210,0.48)')
-  sunG.addColorStop(0.45, weathered ? 'rgba(255,255,255,0.02)' : 'rgba(255,198,132,0.18)')
-  sunG.addColorStop(1, 'rgba(255,255,255,0)')
-  ctx.fillStyle = sunG
-  ctx.fillRect(0, 0, w, h)
-
-  // Stylized Shenzhen skyline silhouette on right half (anime background style)
-  ctx.fillStyle = weathered ? 'rgba(18,22,18,0.55)' : 'rgba(12, 22, 38, 0.36)'
-  const bldgs = [
-    [540, 260, 52, 252],
-    [600, 195, 62, 317],
-    [672, 108, 72, 404], // Ping An spire silhouette
-    [756, 210, 58, 302],
-    [826, 165, 68, 347],
-    [906, 235, 74, 277],
-  ]
-  for (const [bx, by, bw, bh] of bldgs) {
-    ctx.fillRect(bx, by, bw, bh)
-    if (!weathered) {
-      // Tiny glowing office windows
-      ctx.fillStyle = 'rgba(255, 236, 185, 0.32)'
-      for (let wy = by + 16; wy < h - 24; wy += 18) {
-        for (let wx = bx + 8; wx < bx + bw - 10; wx += 14) {
-          if (rand() > 0.35) ctx.fillRect(wx, wy, 7, 8)
-        }
-      }
-      ctx.fillStyle = 'rgba(12, 22, 38, 0.36)'
-    }
-  }
-  // Ping An spire tip
-  ctx.beginPath()
-  ctx.moveTo(672, 108)
-  ctx.lineTo(708, 48)
-  ctx.lineTo(744, 108)
-  ctx.closePath()
-  ctx.fill()
-
-  // Floating sunlit anime bokeh circles
-  for (let i = 0; i < 42; i++) {
-    const bx = rand() * w
-    const by = rand() * h
-    const br = 4 + Math.pow(rand(), 2.5) * 32
-    ctx.fillStyle = weathered ? 'rgba(255,255,255,0.03)' : 'rgba(255, 240, 200, 0.14)'
-    ctx.beginPath()
-    ctx.arc(bx, by, br, 0, Math.PI * 2)
-    ctx.fill()
-  }
-
-  // Editorial typography block (left side)
-  ctx.fillStyle = weathered ? '#585c52' : '#f2c94c'
-  ctx.fillRect(58, 128, 76, 6)
-
-  ctx.textAlign = 'left'
-  ctx.fillStyle = weathered ? '#8e948a' : '#ffffff'
-  ctx.font = '700 62px "PingFang SC", "Noto Serif SC", "Microsoft YaHei", sans-serif'
-  ctx.fillText(headline, 58, 212)
-
-  ctx.fillStyle = weathered ? '#656b62' : 'rgba(255,248,236,0.88)'
-  ctx.font = '500 26px "Inter", "PingFang SC", sans-serif'
-  ctx.fillText(subline, 58, 272)
-
-  // Bottom editorial badge bar
-  ctx.fillStyle = weathered ? 'rgba(16,20,16,0.6)' : 'rgba(10, 16, 26, 0.55)'
-  ctx.fillRect(0, h - 76, w, 76)
-  ctx.fillStyle = weathered ? '#72786e' : '#f2c94c'
-  ctx.font = '600 22px "Inter", "PingFang SC", sans-serif'
-  ctx.fillText('SHENZHEN METRO · GANGXIA NORTH HUB  |  深圳之眼', 58, h - 30)
-
-  // Paper / backlit acrylic micro-grain (inspired by tokyo-platform paper())
-  for (let i = 0; i < 2600; i++) {
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(18,12,8,0.045)'
-    ctx.fillRect(rand() * w, rand() * h, 2, 1.5)
-  }
-
-  // Lightbox inner perimeter shadow (simulates recessed metal frame + uneven LED backlight)
-  const vTop = ctx.createLinearGradient(0, 0, 0, h)
-  vTop.addColorStop(0, 'rgba(10,14,18,0.42)')
-  vTop.addColorStop(0.08, 'rgba(10,14,18,0)')
-  vTop.addColorStop(0.92, 'rgba(10,14,18,0)')
-  vTop.addColorStop(1, 'rgba(10,14,18,0.45)')
-  ctx.fillStyle = vTop
-  ctx.fillRect(0, 0, w, h)
-
-  const vSide = ctx.createLinearGradient(0, 0, w, 0)
-  vSide.addColorStop(0, 'rgba(10,14,18,0.34)')
-  vSide.addColorStop(0.05, 'rgba(10,14,18,0)')
-  vSide.addColorStop(0.95, 'rgba(10,14,18,0)')
-  vSide.addColorStop(1, 'rgba(10,14,18,0.34)')
-  ctx.fillStyle = vSide
-  ctx.fillRect(0, 0, w, h)
+  drawOverlayAndFrame(false)
 
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = 8
+
+  if (artFile) {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      ctx.clearRect(0, 0, w, h)
+      ctx.drawImage(img, 0, 0, w, h)
+      drawOverlayAndFrame(true)
+      tex.needsUpdate = true
+    }
+    img.src = `${import.meta.env.BASE_URL}art/${artFile}`
+  }
+
   return tex
 }
 

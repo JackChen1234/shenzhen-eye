@@ -2,15 +2,84 @@ import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { createErosionNoiseTexture } from './textures'
 
 /**
+ * Subtle Anime Edge-Ink Outline + Makoto-Shinkai Color Grading ShaderPass:
+ * - Sobel luminance/chroma edge detection adds ultra-fine cool-indigo architectural ink lines
+ *   along structural ribs, stairs, gates, and trains without muddying smooth gradients.
+ * - Film color grading lifts shadows subtly toward cool cerulean-indigo, warms highlights
+ *   toward golden peach, and applies crisp vibrance for realistic-anime film aesthetics.
+ */
+const AnimeStyleShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uResolution: { value: new THREE.Vector2(1280, 720) },
+    uOutlineStrength: { value: 0.24 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform vec2 uResolution;
+    uniform float uOutlineStrength;
+    varying vec2 vUv;
+
+    float luma(vec3 c) {
+      return dot(c, vec3(0.299, 0.587, 0.114));
+    }
+
+    void main() {
+      vec2 px = 1.0 / max(uResolution, vec2(1.0));
+      vec4 center = texture2D(tDiffuse, vUv);
+      vec3 col = center.rgb;
+
+      // 3x3 Sobel edge detection for crisp architectural anime ink lines
+      float tl = luma(texture2D(tDiffuse, vUv + px * vec2(-1.0,  1.0)).rgb);
+      float tc = luma(texture2D(tDiffuse, vUv + px * vec2( 0.0,  1.0)).rgb);
+      float tr = luma(texture2D(tDiffuse, vUv + px * vec2( 1.0,  1.0)).rgb);
+      float ml = luma(texture2D(tDiffuse, vUv + px * vec2(-1.0,  0.0)).rgb);
+      float mr = luma(texture2D(tDiffuse, vUv + px * vec2( 1.0,  0.0)).rgb);
+      float bl = luma(texture2D(tDiffuse, vUv + px * vec2(-1.0, -1.0)).rgb);
+      float bc = luma(texture2D(tDiffuse, vUv + px * vec2( 0.0, -1.0)).rgb);
+      float br = luma(texture2D(tDiffuse, vUv + px * vec2( 1.0, -1.0)).rgb);
+
+      float gx = -tl - 2.0 * ml - bl + tr + 2.0 * mr + br;
+      float gy = -tl - 2.0 * tc - tr + bl + 2.0 * bc + br;
+      float edge = smoothstep(0.16, 0.48, length(vec2(gx, gy)));
+
+      // Delicate cool-indigo ink line on architectural edges
+      vec3 inkColor = vec3(0.08, 0.12, 0.22);
+      col = mix(col, inkColor, edge * uOutlineStrength);
+
+      // Makoto-Shinkai color grading: cool cerulean shadows + warm golden-peach highlights
+      float y = luma(col);
+      vec3 coolShadow = vec3(0.94, 0.98, 1.08);
+      vec3 warmHighlight = vec3(1.05, 1.00, 0.93);
+      col *= mix(coolShadow, warmHighlight, smoothstep(0.15, 0.82, y));
+
+      // Gentle vibrance boost (+14% on less-saturated tones, protecting skin/highlights)
+      float maxC = max(col.r, max(col.g, col.b));
+      float minC = min(col.r, min(col.g, col.b));
+      float sat = maxC - minC;
+      col = mix(vec3(y), col, 1.0 + 0.16 * (1.0 - sat));
+
+      gl_FragColor = vec4(max(col, vec3(0.0)), center.a);
+    }
+  `,
+}
+
+/**
  * Dual-world Post-Processing & Time-Front Erosion Compositor (2026 <-> 2126).
- * - Settled eras (age = 0 or 1): renders via MSAA HDR EffectComposer -> UnrealBloomPass -> OutputPass
- *   so the 9m oculus skylight, LED halos, cove strips, and train lamps have subtle photographic bloom.
- * - During century transition (0 < age < 1): renders both eras to offscreen targets and sweeps
- *   an organically eroding, luminous temporal wavefront across the viewport.
+ * - Settled eras (age = 0 or 1): MSAA HDR EffectComposer -> UnrealBloomPass -> AnimeStylePass -> OutputPass.
+ * - During century transition (0 < age < 1): dual offscreen render targets + GLSL time-front erosion shader.
  */
 export class TimeWarpCompositor {
   private rt2026: THREE.WebGLRenderTarget
@@ -22,6 +91,7 @@ export class TimeWarpCompositor {
   private composer?: EffectComposer
   private renderPass?: RenderPass
   private bloomPass?: UnrealBloomPass
+  private animePass?: ShaderPass
 
   constructor(width: number, height: number, renderer: THREE.WebGLRenderer, initialScene: THREE.Scene, camera: THREE.Camera) {
     const opts: THREE.RenderTargetOptions = {
@@ -34,7 +104,6 @@ export class TimeWarpCompositor {
     this.rt2026 = new THREE.WebGLRenderTarget(width, height, opts)
     this.rt2126 = new THREE.WebGLRenderTarget(width, height, opts)
 
-    // MSAA HalfFloat HDR EffectComposer for crisp anti-aliased architectural edges + subtle bloom
     const msaaRT = new THREE.WebGLRenderTarget(width, height, {
       type: THREE.HalfFloatType,
       samples: 4,
@@ -48,6 +117,10 @@ export class TimeWarpCompositor {
 
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.16, 0.35, 1.15)
     this.composer.addPass(this.bloomPass)
+
+    this.animePass = new ShaderPass(AnimeStyleShader)
+    this.animePass.uniforms.uResolution.value.set(width, height)
+    this.composer.addPass(this.animePass)
 
     this.composer.addPass(new OutputPass())
 
@@ -126,6 +199,7 @@ export class TimeWarpCompositor {
     this.rt2126.setSize(width, height)
     this.composer?.setSize(width, height)
     this.bloomPass?.resolution.set(width, height)
+    this.animePass?.uniforms.uResolution.value.set(width, height)
   }
 
   render(
