@@ -16,7 +16,7 @@ import {
   TUNNEL_HALF_W,
   WEST_RAMP,
 } from './geometry'
-import { buildMultiLinePlatforms } from './platforms'
+import { buildMultiLinePlatforms, createGangxiaPlatformColumn } from './platforms'
 import {
   createElevatorShaft,
   createFareGateRow,
@@ -1046,6 +1046,51 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
     ])
     board.position.set(px, B2F_Y + 3.85, side < 0 ? 5.5 : -5.5)
     group.add(board)
+
+    // Unified Gangxia North diamond-truss over pitch-black plenum ceiling under B1F slab overhang
+    const b2CeilTex = createDiamondTrussCeilingTexture(is2126)
+    b2CeilTex.repeat.set(2.4, 14)
+    const b2CeilMat = new THREE.MeshStandardMaterial({
+      map: b2CeilTex,
+      emissive: is2126 ? new THREE.Color(0x000000) : new THREE.Color(0xffffff),
+      emissiveMap: b2CeilTex,
+      emissiveIntensity: is2126 ? 0 : 0.24,
+      roughness: 0.45,
+      metalness: 0.15,
+    })
+    const b2Ceil = new THREE.Mesh(new THREE.PlaneGeometry(platW, platL), b2CeilMat)
+    b2Ceil.rotation.x = Math.PI / 2
+    b2Ceil.position.set(px, B1F_Y - 0.46, 0)
+    group.add(b2Ceil)
+
+    // Glossy white Gangxia North station-name columns with floating halo collars (matches plat_l14.jpg)
+    const colH = B1F_Y - 0.46 - B2F_Y
+    for (const cz of [-14.5, 14.5]) {
+      const col = createGangxiaPlatformColumn(colH, is2126)
+      col.position.set(side * 10.6, B2F_Y, cz)
+      group.add(col)
+    }
+
+    // Glowing orange PSD door-open indicator lamps along B2F Line 14 & Line 11 doors
+    if (!is2126) {
+      const b2LampMat = new THREE.MeshBasicMaterial({ color: 0xff7a26 })
+      for (const lz of [-12, -6, 0, 6, 12]) {
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.36), b2LampMat)
+        lamp.position.set(side * (TUNNEL_HALF_W + 0.08), B2F_Y + 2.34, lz)
+        group.add(lamp)
+      }
+    }
+
+    // Hanging Shenzhen Metro wayfinding sign on B2F platform (guiding to B1F & B3F Line 10)
+    addDirSign(
+      px,
+      B2F_Y + 3.85,
+      side < 0 ? -10.5 : 10.5,
+      side < 0 ? 0 : Math.PI,
+      side < 0 ? '↑ 10号线换乘(B3F) · 出站 / 2号线' : '↑ 10号线换乘(B3F) · 深圳之眼大厅',
+      'TRANSFER LINE 10 (B3F) · CONCOURSE & EXIT',
+      ['10', '2', line === '14' ? '11' : '14']
+    )
   }
 
   // Signature B2F Glass Tunnel Enclosure + Platform Screen Door (PSD) Route Headers

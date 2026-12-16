@@ -13,7 +13,9 @@ import {
 } from './geometry'
 import { createContactAO, createMetroBench, createRecyclingBin, type SharedPropMats } from './props'
 import {
+  createBillboardTexture,
   createDiamondTrussCeilingTexture,
+  createDirectionalSignTexture,
   createFloorDecalTexture,
   createKeepClearDecalTexture,
   createLineEntranceTotemTexture,
@@ -94,6 +96,146 @@ function createPortalArch(width: number, height: number, colorHex: number, weath
   beamLed.position.set(0, height - 0.12, 0)
   g.add(beamLed)
 
+  return g
+}
+
+let cachedColNameTex2026: THREE.CanvasTexture | null = null
+let cachedColNameTex2126: THREE.CanvasTexture | null = null
+let cachedExitBadgeTex: THREE.CanvasTexture | null = null
+
+function getColumnNameTexture(weathered: boolean): THREE.CanvasTexture {
+  if (weathered && cachedColNameTex2126) return cachedColNameTex2126
+  if (!weathered && cachedColNameTex2026) return cachedColNameTex2026
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 192
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = weathered ? '#6e7066' : '#f2f5f9'
+  ctx.fillRect(0, 0, 512, 192)
+  // Dark horizontal enamel seam line near top
+  ctx.fillStyle = weathered ? '#383b35' : '#2c343e'
+  ctx.fillRect(0, 12, 512, 4)
+  ctx.textAlign = 'center'
+  ctx.fillStyle = weathered ? '#2f322c' : '#14181f'
+  ctx.font = '800 72px "PingFang SC", "Microsoft YaHei", sans-serif'
+  ctx.fillText('岗厦北', 256, 108)
+  ctx.font = '600 32px "Inter", sans-serif'
+  ctx.fillStyle = weathered ? '#3b3e38' : '#2a323c'
+  ctx.fillText('Gangxia North', 256, 152)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 8
+  if (weathered) cachedColNameTex2126 = tex
+  else cachedColNameTex2026 = tex
+  return tex
+}
+
+function getExitBadgeTexture(): THREE.CanvasTexture {
+  if (cachedExitBadgeTex) return cachedExitBadgeTex
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 128
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = '#0e7c42'
+  ctx.fillRect(0, 0, 256, 128)
+  ctx.strokeStyle = '#d8ffe8'
+  ctx.lineWidth = 6
+  ctx.strokeRect(8, 8, 240, 112)
+  ctx.fillStyle = '#ffffff'
+  ctx.textAlign = 'center'
+  ctx.font = '800 48px "PingFang SC", "Microsoft YaHei", sans-serif'
+  ctx.fillText('出口 →', 128, 80)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  cachedExitBadgeTex = tex
+  return tex
+}
+
+/**
+ * Glossy white cylindrical Gangxia North platform column matching Wikimedia plat_l14.jpg:
+ * dark recessed plinth, horizontal enamel seams, "岗厦北 / Gangxia North" typography,
+ * floor-level glowing green exit sign, and floating circular white halo uplight collar.
+ */
+export function createGangxiaPlatformColumn(height: number, weathered: boolean): THREE.Group {
+  const g = new THREE.Group()
+  const colMat = new THREE.MeshStandardMaterial({
+    color: weathered ? 0x6e7066 : 0xf2f5f9,
+    roughness: weathered ? 0.85 : 0.16,
+    metalness: 0.08,
+  })
+  const darkMat = new THREE.MeshStandardMaterial({
+    color: weathered ? 0x242824 : 0x1e242c,
+    roughness: 0.6,
+    metalness: 0.3,
+  })
+  const haloMat = new THREE.MeshBasicMaterial({ color: weathered ? 0x454c44 : 0xf6f9ff })
+
+  const r = 0.68
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(r, r, height - 0.15, 32), colMat)
+  shaft.position.y = (height - 0.15) / 2
+  shaft.castShadow = true
+  shaft.receiveShadow = true
+  g.add(shaft)
+
+  // Dark plinth
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.03, r + 0.04, 0.18, 32), darkMat)
+  plinth.position.y = 0.09
+  g.add(plinth)
+
+  // Horizontal panel seam rings
+  for (const sy of [1.45, 3.15]) {
+    if (sy < height - 0.6) {
+      const seam = new THREE.Mesh(new THREE.TorusGeometry(r + 0.006, 0.012, 6, 32), darkMat)
+      seam.rotation.x = Math.PI / 2
+      seam.position.y = sy
+      g.add(seam)
+    }
+  }
+
+  // "岗厦北 / Gangxia North" curved signage band on opposite sides of the column
+  const nameMat = new THREE.MeshStandardMaterial({
+    map: getColumnNameTexture(weathered),
+    roughness: weathered ? 0.85 : 0.2,
+    metalness: 0.05,
+  })
+  for (const rotY of [0, Math.PI]) {
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(r + 0.008, r + 0.008, 0.68, 20, 1, true, -0.7, 1.4),
+      nameMat
+    )
+    band.position.y = Math.min(2.45, height * 0.56)
+    band.rotation.y = rotY
+    g.add(band)
+  }
+
+  // Floor-level glowing green exit indicator box
+  const exitTex = getExitBadgeTexture()
+  const exitMat = new THREE.MeshStandardMaterial({
+    map: exitTex,
+    emissive: weathered ? 0x050a05 : 0x22cc66,
+    emissiveMap: exitTex,
+    emissiveIntensity: weathered ? 0.08 : 0.65,
+    roughness: 0.25,
+  })
+  for (const side of [-1, 1]) {
+    const ex = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.22), exitMat)
+    ex.position.set(0, 0.52, side * (r + 0.015))
+    if (side < 0) ex.rotation.y = Math.PI
+    g.add(ex)
+  }
+
+  // Floating circular white ceiling halo collar + warm-white uplight ring
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.42, 0.14, 36), colMat)
+  collar.position.y = height - 0.18
+  g.add(collar)
+  if (!weathered) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r + 0.02, 1.22, 36), haloMat)
+    ring.rotation.x = Math.PI / 2
+    ring.position.y = height - 0.26
+    g.add(ring)
+  }
+
+  g.add(createContactAO(2.2, 2.2))
   return g
 }
 
@@ -235,6 +377,87 @@ export function buildMultiLinePlatforms(era: '2026' | '2126', m: PlatformMats): 
   board2.position.set(LINE2_PSD_X - 2.6, B1F_Y + 4.1, 0)
   group.add(board2)
 
+  // Line 2/8 Entrance Portal Arch + Timetable Totem
+  const arch2 = createPortalArch(11.6, 3.6, 0xd96b27, is2126, m.darkMetal)
+  arch2.position.set(37.2, B1F_Y, 0)
+  arch2.rotation.y = Math.PI / 2
+  group.add(arch2)
+
+  // Glossy white Gangxia North halo columns with "岗厦北" signage on Line 2/8 platform
+  for (const cz of [-5.2, 5.2]) {
+    const col2 = createGangxiaPlatformColumn(4.95, is2126)
+    col2.position.set(42.2, B1F_Y, cz)
+    group.add(col2)
+  }
+
+  // Benches & recycling bin on Line 2/8 platform
+  for (const bz of [-2.8, 2.8]) {
+    const bench2 = createMetroBench(m.props)
+    bench2.position.set(41.2, B1F_Y, bz)
+    bench2.rotation.y = Math.PI / 2
+    group.add(bench2)
+  }
+  const bin2 = createRecyclingBin(m.props)
+  bin2.position.set(41.2, B1F_Y, 0)
+  bin2.rotation.y = Math.PI / 2
+  group.add(bin2)
+
+  // Glowing orange PSD door-open indicator lamps above Line 2/8 doors (matches real Shenzhen Metro PSDs)
+  if (!is2126) {
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xff7a26 })
+    for (const lz of [-6.4, -2.0, 2.4, 6.8]) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.36), lampMat)
+      lamp.position.set(LINE2_PSD_X - 0.1, B1F_Y + 2.34, lz)
+      group.add(lamp)
+    }
+  }
+
+  // Hanging Shenzhen Metro directional wayfinding sign on Line 2/8 platform
+  const dir2Tex = createDirectionalSignTexture('↑ 换乘 10/11/14号线 · 深圳之眼', 'TRANSFER LINES 10/11/14 · EXIT', ['10', '11', '14'], is2126)
+  const dir2Mat = new THREE.MeshStandardMaterial({
+    map: dir2Tex,
+    emissive: is2126 ? 0x060806 : 0xffffff,
+    emissiveMap: dir2Tex,
+    emissiveIntensity: is2126 ? 0.08 : 0.72,
+    roughness: 0.24,
+  })
+  const dir2Sign = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.82, 3.8), [
+    dir2Mat,
+    dir2Mat,
+    m.darkMetal,
+    m.darkMetal,
+    m.darkMetal,
+    m.darkMetal,
+  ])
+  dir2Sign.position.set(40.2, B1F_Y + 4.05, 0)
+  group.add(dir2Sign)
+
+  // Anime lightbox billboards on Line 2/8 North & South pale-yellow walls
+  for (const [bz, rotY, title, sub, art] of [
+    [-9.05, 0, '2/8号线 · 盐田海滨直达', 'LINE 2/8 · TO YANTIAN & XIAOMEISHA', 'poster_metro.webp'],
+    [9.05, Math.PI, '岗厦北 · 城市客厅艺术季', 'GANGXIA NORTH ART SEASON', 'poster_pingan.webp'],
+  ] as [number, number, string, string, string][]) {
+    const bbTex = createBillboardTexture(title, sub, '#4a2511', '#9c4a1a', is2126, art)
+    const bbMat = new THREE.MeshStandardMaterial({
+      map: bbTex,
+      emissive: is2126 ? 0x050605 : 0xffffff,
+      emissiveMap: bbTex,
+      emissiveIntensity: is2126 ? 0.06 : 0.56,
+      roughness: 0.2,
+    })
+    const bb = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.0, 0.14), [
+      m.darkMetal,
+      m.darkMetal,
+      m.darkMetal,
+      m.darkMetal,
+      bbMat,
+      bbMat,
+    ])
+    bb.position.set(43.2, B1F_Y + 2.15, bz)
+    bb.rotation.y = rotY
+    group.add(bb)
+  }
+
   // Line 2/8 Track Bed, Rails & Tunnel Box behind X = LINE2_PSD_X
   const track2Bed = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.5, 190), trackBedMat)
   track2Bed.position.set(TRACK_2_X, B1F_Y - 0.72, 0)
@@ -286,29 +509,99 @@ export function buildMultiLinePlatforms(era: '2026' | '2126', m: PlatformMats): 
     decal.position.set(cx, B2F_Y + 0.012, bay.zTop + 2.2)
     group.add(decal)
 
-    // 26 granite steps descending from B2F to B3F
+    // Overhead hanging Line 10 transfer directional sign
+    const s10Tex = createDirectionalSignTexture('↓ B3F 10号线站台 · 往福田口岸 / 双拥街', 'LINE 10 · FUTIAN CHECKPOINT / SHUANGYONG ST', ['10'], is2126)
+    const s10Mat = new THREE.MeshStandardMaterial({
+      map: s10Tex,
+      emissive: is2126 ? 0x060806 : 0xffffff,
+      emissiveMap: s10Tex,
+      emissiveIntensity: is2126 ? 0.08 : 0.72,
+      roughness: 0.24,
+    })
+    const s10Sign = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.76, 0.14), [
+      m.darkMetal,
+      m.darkMetal,
+      m.darkMetal,
+      m.darkMetal,
+      s10Mat,
+      s10Mat,
+    ])
+    s10Sign.position.set(cx, B2F_Y + 3.65, bay.zTop + 0.5)
+    group.add(s10Sign)
+
+    // 26 granite steps with yellow anti-slip safety nosings descending from B2F to B3F
     const stepCount = 26
     const stepDepth = horizLen / stepCount
     const stepRise = Math.abs(dy) / stepCount
+    const stairW = w * 0.56
+    const stairX = cx - w * 0.22
+    const escX = cx + w * 0.28
+    const nosingMat = new THREE.MeshStandardMaterial({
+      color: is2126 ? 0x625a34 : 0xe8b923,
+      roughness: 0.45,
+      metalness: 0.2,
+    })
     const steps = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(w - 0.2, stepRise + 0.08, stepDepth + 0.05),
+      new THREE.BoxGeometry(stairW - 0.14, stepRise + 0.08, stepDepth + 0.05),
       stairStoneMat,
+      stepCount
+    )
+    const nosings = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(stairW - 0.18, 0.024, 0.055),
+      nosingMat,
       stepCount
     )
     const dummy = new THREE.Object3D()
     for (let i = 0; i < stepCount; i++) {
       const t = (i + 0.5) / stepCount
-      dummy.position.set(cx, B2F_Y + dy * t - stepRise * 0.5, bay.zTop + dz * t)
+      const sy = B2F_Y + dy * t - stepRise * 0.5
+      const sz = bay.zTop + dz * t
+      dummy.position.set(stairX, sy, sz)
       dummy.updateMatrix()
       steps.setMatrixAt(i, dummy.matrix)
+
+      dummy.position.set(stairX, sy + stepRise * 0.5 + 0.045, sz + stepDepth * 0.42)
+      dummy.updateMatrix()
+      nosings.setMatrixAt(i, dummy.matrix)
     }
     steps.instanceMatrix.needsUpdate = true
+    nosings.instanceMatrix.needsUpdate = true
     group.add(steps)
+    group.add(nosings)
 
-    // Glass guardrails + pink LED handrail accents along the descent
+    // Side-by-side stainless-steel Escalator channel + structural soffit & glass balustrades
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: is2126 ? 0x4c524a : 0xcbd2da,
+      roughness: is2126 ? 0.78 : 0.24,
+      metalness: 0.82,
+    })
+    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.7 })
     const slopeGroup = new THREE.Group()
     slopeGroup.position.set(cx, (B2F_Y + B3F_Y) / 2, (bay.zTop + bay.zBot) / 2)
     slopeGroup.rotation.x = pitch
+
+    // Concrete/aluminum soffit under stairs
+    const soffit = new THREE.Mesh(new THREE.BoxGeometry(stairW, 0.22, slopeLen + 0.3), m.wall)
+    soffit.position.set(-w * 0.22, -0.22, 0)
+    slopeGroup.add(soffit)
+
+    // Escalator truss + ribbed metallic treads + black moving rubber handrails
+    const escTruss = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.42, slopeLen + 0.2), steelMat)
+    escTruss.position.set(escX - cx, -0.18, 0)
+    slopeGroup.add(escTruss)
+    const escBelt = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, slopeLen), m.darkMetal)
+    escBelt.position.set(escX - cx, 0.05, 0)
+    slopeGroup.add(escBelt)
+    for (const exOff of [-0.54, 0.54]) {
+      const eGlass = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.92, slopeLen), m.glass)
+      eGlass.position.set(escX - cx + exOff, 0.5, 0)
+      slopeGroup.add(eGlass)
+      const eBelt = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, slopeLen + 0.1), rubberMat)
+      eBelt.position.set(escX - cx + exOff, 0.98, 0)
+      slopeGroup.add(eBelt)
+    }
+
+    // Outer glass guardrails + pink LED handrail accents along the descent
     for (const sx of [-w / 2 + 0.06, w / 2 - 0.06]) {
       const gPanel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.0, slopeLen), m.glass)
       gPanel.position.set(sx, 0.52, 0)
@@ -355,32 +648,76 @@ export function buildMultiLinePlatforms(era: '2026' | '2126', m: PlatformMats): 
   b3Ceil.position.set(0, B3F_Y + b3H, b3MidZ)
   group.add(b3Ceil)
 
-  // Glossy white cylindrical platform columns with floating circular halo collars (matches plat_l14.jpg & plat_l10.jpg)
-  const platColMat = new THREE.MeshStandardMaterial({
-    color: is2126 ? 0x6e7066 : 0xf2f5f9,
-    roughness: is2126 ? 0.85 : 0.18,
-    metalness: 0.1,
-  })
-  const platHaloMat = new THREE.MeshBasicMaterial({ color: is2126 ? 0x454c44 : 0xf6f9ff })
-  for (const cx of [-12, 12]) {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, b3H - 0.2, 28), platColMat)
-    shaft.position.set(cx, B3F_Y + (b3H - 0.2) / 2, b3MidZ + 1.1)
-    group.add(shaft)
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.42, 0.12, 32), platColMat)
-    collar.position.set(cx, B3F_Y + b3H - 0.25, b3MidZ + 1.1)
-    group.add(collar)
-    if (!is2126) {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 1.24, 32), platHaloMat)
-      ring.rotation.x = Math.PI / 2
-      ring.position.set(cx, B3F_Y + b3H - 0.32, b3MidZ + 1.1)
-      group.add(ring)
-    }
+  // Glossy white cylindrical Gangxia North platform columns with "岗厦北" signage & halo collars
+  for (const cx of [-12, 0, 12]) {
+    const col10 = createGangxiaPlatformColumn(b3H - 0.15, is2126)
+    col10.position.set(cx, B3F_Y, b3MidZ + 1.2)
+    group.add(col10)
   }
 
   // Back wall (South side of B3F platform) & East/West end walls
   const b3SouthWall = new THREE.Mesh(new THREE.BoxGeometry(b3W + 2, b3H, 0.4), m.wall)
   b3SouthWall.position.set(0, B3F_Y + b3H / 2, B3F_PLAT.zMax + 0.2)
   group.add(b3SouthWall)
+
+  // Illuminated anime lightbox billboards on B3F Line 10 South back wall
+  for (const [bx, title, sub, art] of [
+    [-10.5, '10号线 · 华为坂田科创走廊', 'LINE 10 · TO SHUANGYONG ST & HUAWEI', 'poster_metro.webp'],
+    [0, '福田口岸 · 深港跨境直达', 'FUTIAN CHECKPOINT · 2 STOPS SOUTH', 'poster_pingan.webp'],
+    [10.5, '深圳之眼 · 一息夏日茶饮', 'CITY HUB · ARTISAN ICED TEA', 'poster_tea.webp'],
+  ] as [number, string, string, string][]) {
+    const bbTex = createBillboardTexture(title, sub, '#3d102a', '#8c2258', is2126, art)
+    const bbMat = new THREE.MeshStandardMaterial({
+      map: bbTex,
+      emissive: is2126 ? 0x050605 : 0xffffff,
+      emissiveMap: bbTex,
+      emissiveIntensity: is2126 ? 0.06 : 0.56,
+      roughness: 0.2,
+    })
+    const bb = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.1, 0.14), [
+      m.darkMetal,
+      m.darkMetal,
+      m.darkMetal,
+      m.darkMetal,
+      bbMat,
+      bbMat,
+    ])
+    bb.position.set(bx, B3F_Y + 2.25, B3F_PLAT.zMax - 0.06)
+    bb.rotation.y = Math.PI
+    group.add(bb)
+  }
+
+  // Hanging Shenzhen Metro directional wayfinding signs on B3F Line 10 platform
+  const dir10Tex = createDirectionalSignTexture('↑ 换乘 11/14号线 · 2/8号线 · 出口', 'TRANSFER LINES 11/14 & 2/8 · EXIT', ['11', '14', '2'], is2126)
+  const dir10Mat = new THREE.MeshStandardMaterial({
+    map: dir10Tex,
+    emissive: is2126 ? 0x060806 : 0xffffff,
+    emissiveMap: dir10Tex,
+    emissiveIntensity: is2126 ? 0.08 : 0.72,
+    roughness: 0.24,
+  })
+  for (const sx of [-11, 11]) {
+    const sign10 = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.82, 0.14), [
+      m.darkMetal,
+      m.darkMetal,
+      m.darkMetal,
+      m.darkMetal,
+      dir10Mat,
+      dir10Mat,
+    ])
+    sign10.position.set(sx, B3F_Y + 3.9, b3MidZ - 0.4)
+    group.add(sign10)
+  }
+
+  // Glowing orange PSD door-open indicator lamps along Line 10 PSDs (matches plat_l10.jpg)
+  if (!is2126) {
+    const lampMat10 = new THREE.MeshBasicMaterial({ color: 0xff7a26 })
+    for (const lx of [-13.5, -7.5, -1.5, 4.5, 10.5]) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.1), lampMat10)
+      lamp.position.set(lx, B3F_Y + 2.34, LINE10_PSD_Z + 0.1)
+      group.add(lamp)
+    }
+  }
 
   for (const ex of [B3F_PLAT.xMin - 0.2, B3F_PLAT.xMax + 0.2]) {
     const ew = new THREE.Mesh(new THREE.BoxGeometry(0.4, b3H, b3D + 1.2), m.wall)
