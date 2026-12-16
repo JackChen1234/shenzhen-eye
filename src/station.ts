@@ -19,7 +19,9 @@ import {
 import {
   createElevatorShaft,
   createFareGateRow,
+  createFireHydrantCabinet,
   createMetroBench,
+  createRecyclingBin,
   createSecurityCheckpoint,
   createTicketMachineBank,
   createVendingMachine,
@@ -28,26 +30,34 @@ import {
 import {
   createBillboardTexture,
   createDirectionalSignTexture,
+  createFloorDecalTexture,
   createMetroMapTexture,
   createPSDHeaderTexture,
   createPlatformBoardTexture,
   createServiceSignTexture,
   createShopSignTexture,
   createStationSignTexture,
+  createTactileTextures,
   createTerrazzoTextures,
   createWallTileTextures,
 } from './textures'
 
+export interface StationBuildResult {
+  group: THREE.Group
+  update: (elapsed: number) => void
+}
+
 /**
  * Builds the Gangxia North Station architectural structure:
  * - B1F circular concourse with central lightwell cutout & frameless glass balustrades
- * - West & East stepped escalator galleries connecting B1F to B2F
+ * - West & East stepped escalator galleries connecting B1F to B2F (animated in 2026)
  * - B2F Glass Tunnel & Platform Screen Doors (Line 14 & Line 11)
- * - Track beds, rails, deep tunnel portals, Shenzhen Metro signage, LED boards & lighting
+ * - Track beds, rails, signals, deep tunnel portals, Shenzhen Metro signage, LED boards & lighting
  */
-export function buildStation(era: '2026' | '2126'): THREE.Group {
+export function buildStation(era: '2026' | '2126'): StationBuildResult {
   const is2126 = era === '2126'
   const group = new THREE.Group()
+  const animators: ((elapsed: number) => void)[] = []
 
   const terrazzo = createTerrazzoTextures(is2126)
   const floorMat = new THREE.MeshStandardMaterial({
@@ -588,10 +598,14 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   addBalustrade(-LIGHTWELL_HALF_X, -LIGHTWELL_HALF_Z, -LIGHTWELL_HALF_X, LIGHTWELL_HALF_Z)
   addBalustrade(LIGHTWELL_HALF_X, -LIGHTWELL_HALF_Z, LIGHTWELL_HALF_X, LIGHTWELL_HALF_Z)
 
-  // Yellow tactile blind paving strips (盲道) & dark granite inlay border around lightwell
+  // Yellow tactile blind paving strips (盲道) with raised rib normalMap & scuff wear
+  const tactileTex = createTactileTextures(is2126)
   const tactileMat = new THREE.MeshStandardMaterial({
-    color: is2126 ? 0x6b6036 : 0xe5b82e,
-    roughness: is2126 ? 0.88 : 0.45,
+    map: tactileTex.map,
+    normalMap: tactileTex.normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: is2126 ? 0.88 : 0.48,
+    metalness: 0.04,
   })
   const borderMat = new THREE.MeshStandardMaterial({
     color: is2126 ? 0x383c36 : 0x3a4048,
@@ -599,7 +613,7 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     metalness: 0.12,
   })
   for (const sz of [-LIGHTWELL_HALF_Z - 0.55, LIGHTWELL_HALF_Z + 0.55]) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(LIGHTWELL_HALF_X * 2 + 1.4, 0.015, 0.35), tactileMat)
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(LIGHTWELL_HALF_X * 2 + 1.4, 0.016, 0.38), tactileMat)
     strip.position.set(0, B1F_Y + 0.008, sz)
     strip.receiveShadow = true
     group.add(strip)
@@ -607,6 +621,70 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     const border = new THREE.Mesh(new THREE.BoxGeometry(LIGHTWELL_HALF_X * 2 + 0.6, 0.01, 0.3), borderMat)
     border.position.set(0, B1F_Y + 0.005, sz * 0.97)
     group.add(border)
+  }
+
+  // Shenzhen Metro Floor Wayfinding Transfer Decals (地面彩色换乘地贴)
+  const addFloorDecal = (
+    x: number,
+    z: number,
+    rotY: number,
+    line: '14' | '11' | '2' | '10',
+    label: string,
+    sub: string
+  ) => {
+    const tex = createFloorDecalTexture(line, label, sub, is2126)
+    const decal = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.8, 0.88),
+      new THREE.MeshStandardMaterial({
+        map: tex,
+        transparent: true,
+        roughness: is2126 ? 0.88 : 0.32,
+        depthWrite: false,
+      })
+    )
+    decal.rotation.x = -Math.PI / 2
+    decal.rotation.z = rotY
+    decal.position.set(x, B1F_Y + 0.012, z)
+    decal.receiveShadow = true
+    group.add(decal)
+  }
+
+  addFloorDecal(-4.2, 14.5, Math.PI, '14', '14号线 往沙田', 'LINE 14 TO SHATIAN')
+  addFloorDecal(4.2, 14.5, 0, '11', '11号线 机场快线', 'LINE 11 AIRPORT EXP')
+  addFloorDecal(-14.5, -13.2, -Math.PI / 2, '14', 'B2F 14号线站台', 'PLATFORM B2F')
+  addFloorDecal(14.5, 13.2, Math.PI / 2, '11', 'B2F 11号线站台', 'PLATFORM B2F')
+  addFloorDecal(18.5, 0, 0, '2', '2/10号线换乘', 'LINES 2 & 10 TRANSFER')
+
+  // Shenzhen Metro Dual-Stream Classification Trash Bins (双色分类垃圾桶) & Fire Hydrant Cabinets
+  for (const [bx, bz, ry] of [
+    [-19.2, 6.2, Math.PI / 2],
+    [19.2, 6.2, -Math.PI / 2],
+    [-19.2, -6.2, Math.PI / 2],
+    [19.2, -6.2, -Math.PI / 2],
+    [-11.8, B2F_Y, Math.PI / 2],
+    [11.8, B2F_Y, -Math.PI / 2],
+  ] as [number, number, number][]) {
+    const bin = createRecyclingBin(propMats)
+    if (bz === B2F_Y) {
+      bin.position.set(bx, B2F_Y, 0)
+    } else {
+      bin.position.set(bx, B1F_Y, bz)
+    }
+    bin.rotation.y = ry
+    group.add(bin)
+  }
+
+  // Recessed Fire Hydrant Cabinets (消防栓箱) along concourse walls
+  for (const [fx, fz, ry] of [
+    [-8.1, -28, Math.PI / 2],
+    [8.1, 28, -Math.PI / 2],
+    [32, -9.2, 0],
+    [-32, -9.2, 0],
+  ] as [number, number, number][]) {
+    const cab = createFireHydrantCabinet(propMats)
+    cab.position.set(fx, B1F_Y, fz)
+    cab.rotation.y = ry
+    group.add(cab)
   }
 
   // =========================================================================
@@ -835,14 +913,27 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     const treadCount = 34
     const treadGeo = new THREE.BoxGeometry(escW - 0.34, 0.08, 0.42)
     const treads = new THREE.InstancedMesh(treadGeo, stepMat, treadCount)
-    for (let i = 0; i < treadCount; i++) {
-      const zLocal = (i / (treadCount - 1) - 0.5) * (slopeLen - 0.6)
-      dummy.position.set(0, 0.02, zLocal)
-      dummy.rotation.set(dirZ > 0 ? pitch : -pitch, 0, 0)
-      dummy.updateMatrix()
-      treads.setMatrixAt(i, dummy.matrix)
+    const runLen = slopeLen - 0.6
+    const setTreadMatrices = (offset: number) => {
+      for (let i = 0; i < treadCount; i++) {
+        const u = ((i / treadCount) + offset) % 1
+        const zLocal = (u - 0.5) * runLen
+        dummy.position.set(0, 0.02, zLocal)
+        dummy.rotation.set(dirZ > 0 ? pitch : -pitch, 0, 0)
+        dummy.updateMatrix()
+        treads.setMatrixAt(i, dummy.matrix)
+      }
+      treads.instanceMatrix.needsUpdate = true
     }
-    treads.instanceMatrix.needsUpdate = true
+    setTreadMatrices(0)
+    if (!is2126) {
+      // Smooth continuous escalator glide (West goes down, East goes up)
+      const speed = isWest ? 0.045 : -0.045
+      animators.push((elapsed) => {
+        const off = ((elapsed * speed) % 1 + 1) % 1
+        setTreadMatrices(off)
+      })
+    }
     escGroup.add(treads)
 
     for (const sx of [-escW / 2 + 0.05, escW / 2 - 0.05]) {
@@ -1082,38 +1173,54 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
         }
       }
     }
+    // Trackside railway signal heads (红绿信号灯) at tunnel portals
+    if (!is2126) {
+      for (const tx of [TRACK_14_X - 1.35, TRACK_11_X + 1.35]) {
+        const sigPost = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 8), darkMetalMat)
+        sigPost.position.set(tx, B2F_Y + 0.7, dir * 23.2)
+        group.add(sigPost)
+        const sigBox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.56, 0.18), darkMetalMat)
+        sigBox.position.set(tx, B2F_Y + 1.85, dir * 23.2)
+        group.add(sigBox)
+        const greenLamp = new THREE.Mesh(
+          new THREE.CircleGeometry(0.065, 12),
+          new THREE.MeshBasicMaterial({ color: 0x38ff8c, side: THREE.DoubleSide })
+        )
+        greenLamp.position.set(tx, B2F_Y + 1.98, dir * 23.09)
+        group.add(greenLamp)
+      }
+    }
   }
 
   // =========================================================================
-  // 6. SCENE LIGHTING (Tailored for 2026 Bright Modern vs 2126 Moody Subtropical)
+  // 6. 16:30 GOLDEN-HOUR ANIME LIGHTING (Warm Golden Sun vs Cool Azure Fill)
   // =========================================================================
   const hemi = new THREE.HemisphereLight(
-    is2126 ? 0x8eb89e : 0xeef3ff,
-    is2126 ? 0x2f3b2c : 0x7c766c,
-    is2126 ? 0.7 : 0.42
+    is2126 ? 0x8eb89e : 0xa6d2ff, // Cool Makoto-Shinkai sky tint in shadows
+    is2126 ? 0x2f3b2c : 0x52647e,
+    is2126 ? 0.7 : 0.52
   )
   group.add(hemi)
 
-  // Midday sun: the opaque ceiling shadows everything except the 9m oculus,
-  // which projects the iconic bright ellipse of daylight onto the floor below.
-  const sun = new THREE.DirectionalLight(is2126 ? 0xe2efc0 : 0xfff0d8, is2126 ? 2.8 : 2.6)
+  // 16:30 slanted warm golden sunlight streaming through the 9m oculus
+  const sun = new THREE.DirectionalLight(is2126 ? 0xe2efc0 : 0xffd28e, is2126 ? 2.8 : 3.1)
   sun.position.set(SUN_POS.x, SUN_POS.y, SUN_POS.z)
   sun.target.position.set(0, 0, 0)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  sun.shadow.camera.left = -32
-  sun.shadow.camera.right = 32
-  sun.shadow.camera.top = 32
-  sun.shadow.camera.bottom = -32
+  sun.shadow.camera.left = -34
+  sun.shadow.camera.right = 34
+  sun.shadow.camera.top = 34
+  sun.shadow.camera.bottom = -34
   sun.shadow.camera.near = 5
-  sun.shadow.camera.far = 90
+  sun.shadow.camera.far = 95
   sun.shadow.bias = -0.0004
   sun.shadow.normalBias = 0.03
   group.add(sun)
   group.add(sun.target)
 
-  // Soft bounce from the white ceiling down into the concourse
-  const atriumLight = new THREE.PointLight(is2126 ? 0x9ec494 : 0xfff2de, is2126 ? 30 : 20, 48, 1.4)
+  // Warm sunset bounce from the floor back up into the Fermat-spiral dome
+  const atriumLight = new THREE.PointLight(is2126 ? 0x9ec494 : 0xffe4bc, is2126 ? 30 : 22, 48, 1.4)
   atriumLight.position.set(0, 7.2, 0)
   group.add(atriumLight)
 
@@ -1129,5 +1236,10 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     group.add(b2Light)
   }
 
-  return group
+  return {
+    group,
+    update(elapsed: number) {
+      for (const fn of animators) fn(elapsed)
+    },
+  }
 }

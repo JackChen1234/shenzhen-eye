@@ -1,11 +1,31 @@
 import * as THREE from 'three'
-import { createTVMScreenTexture, createVendingTexture } from './textures'
+import {
+  createContactAOTexture,
+  createTVMScreenTexture,
+  createTrashBinLabelTexture,
+} from './textures'
 
 export interface SharedPropMats {
   steel: THREE.Material
   darkMetal: THREE.Material
   glass: THREE.Material
   weathered: boolean
+}
+
+let cachedAOMat: THREE.MeshBasicMaterial | null = null
+export function createContactAO(width: number, depth: number): THREE.Mesh {
+  if (!cachedAOMat) {
+    cachedAOMat = new THREE.MeshBasicMaterial({
+      map: createContactAOTexture(),
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.72,
+    })
+  }
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), cachedAOMat)
+  mesh.rotation.x = -Math.PI / 2
+  mesh.position.y = 0.005
+  return mesh
 }
 
 /**
@@ -277,45 +297,203 @@ export function createTicketMachineBank(count: number, mats: SharedPropMats): TH
 }
 
 /**
- * Illuminated glass-front Drink & Snack Vending Cabinet (自动售卖柜).
+ * Real 3D recessed Drink & Snack Vending Cabinet (自动售卖柜) inspired by tokyo-platform:
+ * - Recessed interior lit cabinet with 4 metallic shelves
+ * - 24 actual 3D cylindrical drink cans/bottles in vibrant colors behind a clear glass door
+ * - Side payment pad, lower pickup chute, and soft contact AO shadow
  */
 export function createVendingMachine(mats: SharedPropMats): THREE.Group {
   const group = new THREE.Group()
   const { weathered } = mats
-  const tex = createVendingTexture(weathered)
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.88, 2.02, 1.15), mats.darkMetal)
-  body.position.y = 1.01
-  body.castShadow = true
-  body.receiveShadow = true
-  group.add(body)
+  group.add(createContactAO(1.35, 1.55))
 
-  const frontMat = new THREE.MeshStandardMaterial({
-    map: tex,
-    emissive: weathered ? 0x050705 : 0xffffff,
-    emissiveMap: tex,
-    emissiveIntensity: weathered ? 0.06 : 0.48,
-    roughness: 0.16,
+  // Outer shell: back, top, bottom, and right payment column (leaving front-left cavity open for 3D shelves!)
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 2.02, 1.16), mats.darkMetal)
+  back.position.set(0.21, 1.01, 0)
+  back.castShadow = true
+  back.receiveShadow = true
+  group.add(back)
+
+  const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.14, 1.16), mats.darkMetal)
+  topCap.position.set(0, 1.95, 0)
+  group.add(topCap)
+
+  const botBase = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.56, 1.16), mats.darkMetal)
+  botBase.position.set(0, 0.28, 0)
+  group.add(botBase)
+
+  const rightCol = new THREE.Mesh(new THREE.BoxGeometry(0.88, 2.02, 0.28), mats.darkMetal)
+  rightCol.position.set(0, 1.01, 0.44)
+  group.add(rightCol)
+
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.88, 2.02, 0.08), mats.darkMetal)
+  leftWall.position.set(0, 1.01, -0.54)
+  group.add(leftWall)
+
+  // Glowing interior white back wall inside display cavity
+  const interiorLight = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.82, 1.32),
+    new THREE.MeshBasicMaterial({ color: weathered ? 0x262b26 : 0xf4f9ff })
+  )
+  interiorLight.position.set(-0.025, 1.24, -0.11)
+  interiorLight.rotation.y = -Math.PI / 2
+  group.add(interiorLight)
+
+  // 4 shelves + 24 actual 3D cylindrical drink cans/bottles
+  const canGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.14, 10)
+  const canMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: weathered ? 0.8 : 0.22,
+    metalness: 0.35,
   })
-  const glassFront = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 1.66), frontMat)
-  glassFront.position.set(-0.445, 1.08, -0.1)
-  glassFront.rotation.y = -Math.PI / 2
-  group.add(glassFront)
+  const cans = new THREE.InstancedMesh(canGeo, canMat, 24)
+  const palette = weathered
+    ? [0x50544c, 0x454a44, 0x5c584a, 0x404846]
+    : [0xe63946, 0x2a9d8f, 0xf4a261, 0x0096c7, 0xe9c46a, 0x70c1b3, 0x52b788, 0x264653]
 
-  // Right-side payment keypad strip
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.65, 0.18), mats.steel)
-  pad.position.set(-0.44, 1.18, 0.42)
+  const dummy = new THREE.Object3D()
+  let idx = 0
+  for (let row = 0; row < 4; row++) {
+    const sy = 0.72 + row * 0.31
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.025, 0.82), mats.steel)
+    shelf.position.set(-0.22, sy, -0.11)
+    group.add(shelf)
+
+    for (let col = 0; col < 6; col++) {
+      dummy.position.set(-0.24, sy + 0.085, -0.44 + col * 0.132)
+      dummy.updateMatrix()
+      cans.setMatrixAt(idx, dummy.matrix)
+      cans.setColorAt(idx, new THREE.Color(palette[(row * 5 + col) % palette.length]))
+      idx++
+    }
+  }
+  cans.instanceMatrix.needsUpdate = true
+  if (cans.instanceColor) cans.instanceColor.needsUpdate = true
+  group.add(cans)
+
+  // Clear reflective front glass pane
+  const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 1.34), mats.glass)
+  frontGlass.position.set(-0.435, 1.24, -0.11)
+  frontGlass.rotation.y = -Math.PI / 2
+  group.add(frontGlass)
+
+  // Right-side payment keypad + QR screen + lower pickup flap
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 0.18), mats.steel)
+  pad.position.set(-0.44, 1.22, 0.44)
   group.add(pad)
+
+  if (!weathered) {
+    const qr = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.14, 0.16),
+      new THREE.MeshBasicMaterial({ color: 0x5bc0f8 })
+    )
+    qr.position.set(-0.468, 1.34, 0.44)
+    qr.rotation.y = -Math.PI / 2
+    group.add(qr)
+  }
+
+  const chute = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.72), mats.steel)
+  chute.position.set(-0.43, 0.3, -0.11)
+  group.add(chute)
 
   return group
 }
 
 /**
- * Modern slatted-wood & brushed-aluminum Gangxia North concourse bench (休息座椅).
+ * Authentic Shenzhen Metro Dual-Stream Classification Trash Bin (分类垃圾桶: 可回收物 / 其他垃圾).
+ */
+export function createRecyclingBin(mats: SharedPropMats): THREE.Group {
+  const group = new THREE.Group()
+  const { weathered } = mats
+
+  group.add(createContactAO(1.15, 0.72))
+
+  // Recessed dark plinth base
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.08, 0.42), mats.darkMetal)
+  plinth.position.y = 0.04
+  group.add(plinth)
+
+  // Brushed stainless-steel twin body
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.78, 0.46), mats.steel)
+  body.position.y = 0.47
+  body.castShadow = true
+  body.receiveShadow = true
+  group.add(body)
+
+  // Sloped stainless-steel top hood with dual disposal openings
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.14, 0.48), mats.darkMetal)
+  hood.position.y = 0.92
+  group.add(hood)
+
+  // Left: Blue Recyclable (circular bottle hole); Right: Grey Other Waste (rect slot)
+  const recTex = createTrashBinLabelTexture(true, weathered)
+  const othTex = createTrashBinLabelTexture(false, weathered)
+  const recFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.41, 0.68),
+    new THREE.MeshStandardMaterial({ map: recTex, roughness: 0.35 })
+  )
+  recFace.position.set(-0.225, 0.48, 0.233)
+  group.add(recFace)
+
+  const othFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.41, 0.68),
+    new THREE.MeshStandardMaterial({ map: othTex, roughness: 0.35 })
+  )
+  othFace.position.set(0.225, 0.48, 0.233)
+  group.add(othFace)
+
+  // Blue & grey top disposal trim rings
+  const blueRim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.085, 0.085, 0.03, 16),
+    new THREE.MeshStandardMaterial({ color: weathered ? 0x354856 : 0x1d6fb8, roughness: 0.3 })
+  )
+  blueRim.position.set(-0.225, 0.99, 0.02)
+  group.add(blueRim)
+
+  const greyRim = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.03, 0.14),
+    new THREE.MeshStandardMaterial({ color: weathered ? 0x3a3e3c : 0x5c646e, roughness: 0.35 })
+  )
+  greyRim.position.set(0.225, 0.99, 0.02)
+  group.add(greyRim)
+
+  return group
+}
+
+/**
+ * Recessed Shenzhen Metro Fire Hydrant / Extinguisher Cabinet (消防栓箱).
+ */
+export function createFireHydrantCabinet(mats: SharedPropMats): THREE.Group {
+  const group = new THREE.Group()
+  const { weathered } = mats
+  const redMat = new THREE.MeshStandardMaterial({
+    color: weathered ? 0x5c2e2c : 0xc62828,
+    roughness: weathered ? 0.85 : 0.35,
+  })
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.84, 1.65, 0.22), mats.steel)
+  box.position.y = 0.95
+  group.add(box)
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.74, 1.52, 0.04), redMat)
+  door.position.set(0, 0.95, 0.11)
+  group.add(door)
+
+  const win = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.02), mats.glass)
+  win.position.set(0, 1.28, 0.135)
+  group.add(win)
+
+  return group
+}
+
+/**
+ * Modern slatted-wood & brushed-aluminum Gangxia North concourse bench (休息座椅) with Contact AO.
  */
 export function createMetroBench(mats: SharedPropMats): THREE.Group {
   const group = new THREE.Group()
   const { weathered } = mats
+
+  group.add(createContactAO(3.6, 1.25))
 
   const woodMat = new THREE.MeshStandardMaterial({
     color: weathered ? 0x565045 : 0xc49a6c,

@@ -558,7 +558,8 @@ export function createShopSignTexture(
 }
 
 /**
- * Illuminated wall advertising lightbox (地铁灯箱广告牌).
+ * High-resolution 1024x512 anime-illustrated backlit advertising billboard (地铁灯箱广告牌)
+ * with paper/acrylic micro-grain, custom graphic composition, and inner lightbox vignette.
  */
 export function createBillboardTexture(
   headline: string,
@@ -567,35 +568,264 @@ export function createBillboardTexture(
   c2: string,
   weathered = false
 ): THREE.CanvasTexture {
-  const [c, ctx] = makeCanvas(512, 256)
-  const g = ctx.createLinearGradient(0, 0, 512, 256)
+  const w = 1024
+  const h = 512
+  const [c, ctx] = makeCanvas(w, h)
+  const rand = seededRandom(headline.charCodeAt(0) * 137 + headline.length * 31)
+
+  const g = ctx.createLinearGradient(0, 0, w, h)
   g.addColorStop(0, weathered ? '#222622' : c1)
   g.addColorStop(1, weathered ? '#181c18' : c2)
   ctx.fillStyle = g
-  ctx.fillRect(0, 0, 512, 256)
+  ctx.fillRect(0, 0, w, h)
 
-  // Geometric graphic motif
-  ctx.fillStyle = weathered ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.14)'
+  // Glowing sunset / atmospheric sun disc & bokeh
+  const sunG = ctx.createRadialGradient(w * 0.76, h * 0.42, 16, w * 0.76, h * 0.42, 270)
+  sunG.addColorStop(0, weathered ? 'rgba(255,255,255,0.06)' : 'rgba(255,244,210,0.48)')
+  sunG.addColorStop(0.45, weathered ? 'rgba(255,255,255,0.02)' : 'rgba(255,198,132,0.18)')
+  sunG.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = sunG
+  ctx.fillRect(0, 0, w, h)
+
+  // Stylized Shenzhen skyline silhouette on right half (anime background style)
+  ctx.fillStyle = weathered ? 'rgba(18,22,18,0.55)' : 'rgba(12, 22, 38, 0.36)'
+  const bldgs = [
+    [540, 260, 52, 252],
+    [600, 195, 62, 317],
+    [672, 108, 72, 404], // Ping An spire silhouette
+    [756, 210, 58, 302],
+    [826, 165, 68, 347],
+    [906, 235, 74, 277],
+  ]
+  for (const [bx, by, bw, bh] of bldgs) {
+    ctx.fillRect(bx, by, bw, bh)
+    if (!weathered) {
+      // Tiny glowing office windows
+      ctx.fillStyle = 'rgba(255, 236, 185, 0.32)'
+      for (let wy = by + 16; wy < h - 24; wy += 18) {
+        for (let wx = bx + 8; wx < bx + bw - 10; wx += 14) {
+          if (rand() > 0.35) ctx.fillRect(wx, wy, 7, 8)
+        }
+      }
+      ctx.fillStyle = 'rgba(12, 22, 38, 0.36)'
+    }
+  }
+  // Ping An spire tip
   ctx.beginPath()
-  ctx.arc(415, 128, 110, 0, Math.PI * 2)
+  ctx.moveTo(672, 108)
+  ctx.lineTo(708, 48)
+  ctx.lineTo(744, 108)
+  ctx.closePath()
   ctx.fill()
-  ctx.beginPath()
-  ctx.arc(415, 128, 62, 0, Math.PI * 2)
-  ctx.strokeStyle = weathered ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.28)'
-  ctx.lineWidth = 4
-  ctx.stroke()
+
+  // Floating sunlit anime bokeh circles
+  for (let i = 0; i < 42; i++) {
+    const bx = rand() * w
+    const by = rand() * h
+    const br = 4 + Math.pow(rand(), 2.5) * 32
+    ctx.fillStyle = weathered ? 'rgba(255,255,255,0.03)' : 'rgba(255, 240, 200, 0.14)'
+    ctx.beginPath()
+    ctx.arc(bx, by, br, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  // Editorial typography block (left side)
+  ctx.fillStyle = weathered ? '#585c52' : '#f2c94c'
+  ctx.fillRect(58, 128, 76, 6)
 
   ctx.textAlign = 'left'
   ctx.fillStyle = weathered ? '#8e948a' : '#ffffff'
-  ctx.font = '700 34px "PingFang SC", "Microsoft YaHei", sans-serif'
-  ctx.fillText(headline, 34, 116)
+  ctx.font = '700 62px "PingFang SC", "Noto Serif SC", "Microsoft YaHei", sans-serif'
+  ctx.fillText(headline, 58, 212)
 
-  ctx.fillStyle = weathered ? '#656b62' : 'rgba(255,255,255,0.85)'
-  ctx.font = '500 18px "Inter", "PingFang SC", sans-serif'
-  ctx.fillText(subline, 34, 158)
+  ctx.fillStyle = weathered ? '#656b62' : 'rgba(255,248,236,0.88)'
+  ctx.font = '500 26px "Inter", "PingFang SC", sans-serif'
+  ctx.fillText(subline, 58, 272)
+
+  // Bottom editorial badge bar
+  ctx.fillStyle = weathered ? 'rgba(16,20,16,0.6)' : 'rgba(10, 16, 26, 0.55)'
+  ctx.fillRect(0, h - 76, w, 76)
+  ctx.fillStyle = weathered ? '#72786e' : '#f2c94c'
+  ctx.font = '600 22px "Inter", "PingFang SC", sans-serif'
+  ctx.fillText('SHENZHEN METRO · GANGXIA NORTH HUB  |  深圳之眼', 58, h - 30)
+
+  // Paper / backlit acrylic micro-grain (inspired by tokyo-platform paper())
+  for (let i = 0; i < 2600; i++) {
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(18,12,8,0.045)'
+    ctx.fillRect(rand() * w, rand() * h, 2, 1.5)
+  }
+
+  // Lightbox inner perimeter shadow (simulates recessed metal frame + uneven LED backlight)
+  const vTop = ctx.createLinearGradient(0, 0, 0, h)
+  vTop.addColorStop(0, 'rgba(10,14,18,0.42)')
+  vTop.addColorStop(0.08, 'rgba(10,14,18,0)')
+  vTop.addColorStop(0.92, 'rgba(10,14,18,0)')
+  vTop.addColorStop(1, 'rgba(10,14,18,0.45)')
+  ctx.fillStyle = vTop
+  ctx.fillRect(0, 0, w, h)
+
+  const vSide = ctx.createLinearGradient(0, 0, w, 0)
+  vSide.addColorStop(0, 'rgba(10,14,18,0.34)')
+  vSide.addColorStop(0.05, 'rgba(10,14,18,0)')
+  vSide.addColorStop(0.95, 'rgba(10,14,18,0)')
+  vSide.addColorStop(1, 'rgba(10,14,18,0.34)')
+  ctx.fillStyle = vSide
+  ctx.fillRect(0, 0, w, h)
 
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 8
+  return tex
+}
+
+/**
+ * Authentic yellow tactile blind-paving texture (盲道) with raised bar/dot normalMap & scuff wear.
+ */
+export function createTactileTextures(weathered = false) {
+  const size = 256
+  const [c, ctx] = makeCanvas(size, size)
+  const [nc, nctx] = makeCanvas(size, size)
+  const rand = seededRandom(weathered ? 3311 : 3322)
+
+  ctx.fillStyle = weathered ? '#6e6438' : '#ebb82a'
+  ctx.fillRect(0, 0, size, size)
+
+  nctx.fillStyle = 'rgb(128, 128, 255)'
+  nctx.fillRect(0, 0, size, size)
+
+  // 4 parallel raised directional ribs per tile
+  const ribs = 4
+  const step = size / ribs
+  for (let i = 0; i < ribs; i++) {
+    const ry = i * step + step * 0.24
+    const rh = step * 0.44
+    ctx.fillStyle = weathered ? '#7c7140' : '#f7ca44'
+    ctx.fillRect(8, ry, size - 16, rh)
+
+    // Raised bevel normal
+    nctx.fillStyle = 'rgb(128, 196, 255)'
+    nctx.fillRect(8, ry, size - 16, 4)
+    nctx.fillStyle = 'rgb(128, 60, 255)'
+    nctx.fillRect(8, ry + rh - 4, size - 16, 4)
+  }
+
+  // Tile seam & subtle pedestrian scuff patina
+  ctx.strokeStyle = 'rgba(85, 62, 16, 0.48)'
+  ctx.lineWidth = 3
+  ctx.strokeRect(1.5, 1.5, size - 3, size - 3)
+  for (let i = 0; i < 650; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(60,45,15,0.08)'
+    ctx.fillRect(rand() * size, rand() * size, 2 + rand() * 4, 2)
+  }
+
+  return {
+    map: toTexture(c, 16, 1, true),
+    normalMap: toTexture(nc, 16, 1, false),
+  }
+}
+
+/**
+ * Shenzhen Metro floor wayfinding transfer decal (地面彩色导向地贴).
+ */
+export function createFloorDecalTexture(
+  line: '14' | '11' | '2' | '10',
+  label: string,
+  sub: string,
+  weathered = false
+): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 160)
+  const palette: Record<string, { bg: string; fg: string }> = {
+    '14': { bg: '#f2c94c', fg: '#16181a' },
+    '11': { bg: '#7b265c', fg: '#ffffff' },
+    '2': { bg: '#d96b27', fg: '#ffffff' },
+    '10': { bg: '#e95d88', fg: '#ffffff' },
+  }
+  const col = palette[line]
+
+  ctx.fillStyle = weathered ? '#383d38' : col.bg
+  ctx.beginPath()
+  ctx.roundRect(6, 6, 500, 148, 22)
+  ctx.fill()
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)'
+  ctx.lineWidth = 5
+  ctx.beginPath()
+  ctx.roundRect(14, 14, 484, 132, 16)
+  ctx.stroke()
+
+  ctx.fillStyle = weathered ? '#8e948a' : col.fg
+  ctx.textAlign = 'left'
+  ctx.font = '700 44px "PingFang SC", "Microsoft YaHei", sans-serif'
+  ctx.fillText(label, 38, 76)
+
+  ctx.font = '600 22px "Inter", sans-serif'
+  ctx.fillText(sub, 38, 120)
+
+  // Bold right-pointing arrow
+  ctx.beginPath()
+  ctx.moveTo(410, 52)
+  ctx.lineTo(462, 80)
+  ctx.lineTo(410, 108)
+  ctx.lineTo(424, 80)
+  ctx.closePath()
+  ctx.fill()
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+/**
+ * Shenzhen Metro dual-stream classification trash bin front label (可回收物 / 其他垃圾).
+ */
+export function createTrashBinLabelTexture(recyclable: boolean, weathered = false): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 384)
+  const accent = recyclable ? '#1d6fb8' : '#555d66'
+  ctx.fillStyle = weathered ? '#2b302c' : '#e6eaee'
+  ctx.fillRect(0, 0, 256, 384)
+
+  // Colored top header band
+  ctx.fillStyle = weathered ? '#383f3a' : accent
+  ctx.fillRect(0, 0, 256, 118)
+
+  ctx.textAlign = 'center'
+  ctx.fillStyle = weathered ? '#9ca298' : '#ffffff'
+  ctx.font = '700 34px "PingFang SC", sans-serif'
+  ctx.fillText(recyclable ? '可回收物' : '其他垃圾', 128, 56)
+
+  ctx.font = '600 18px "Inter", sans-serif'
+  ctx.fillText(recyclable ? 'RECYCLABLE' : 'OTHER WASTE', 128, 92)
+
+  // Stylized graphic icon in center
+  ctx.strokeStyle = weathered ? '#646c64' : accent
+  ctx.lineWidth = 8
+  ctx.beginPath()
+  ctx.arc(128, 232, 54, 0, Math.PI * 2)
+  ctx.stroke()
+
+  ctx.fillStyle = weathered ? '#646c64' : accent
+  ctx.font = '700 44px "Inter", sans-serif'
+  ctx.fillText(recyclable ? '♻' : '✕', 128, 248)
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+/**
+ * Soft radial Contact Ambient Occlusion (接触阴影) texture to ground columns & props.
+ */
+export function createContactAOTexture(): THREE.CanvasTexture {
+  const size = 128
+  const [c, ctx] = makeCanvas(size, size)
+  const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 62)
+  g.addColorStop(0, 'rgba(12, 18, 28, 0.44)')
+  g.addColorStop(0.55, 'rgba(12, 18, 28, 0.18)')
+  g.addColorStop(1, 'rgba(12, 18, 28, 0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, size, size)
+
+  const tex = new THREE.CanvasTexture(c)
   return tex
 }
 
@@ -719,17 +949,17 @@ export function createErosionNoiseTexture(): THREE.DataTexture {
 }
 
 /**
- * Sky dome gradient canvas for the 9m skylight view (2026 crisp golden-blue vs 2126 warm humid haze).
+ * Sky dome gradient canvas for the 9m skylight view (2026 Makoto-Shinkai 16:30 golden-cobalt sky vs 2126 humid haze).
  */
 export function createSkyTexture(era: '2026' | '2126'): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(512, 512)
   const g = ctx.createLinearGradient(0, 0, 0, 512)
   if (era === '2026') {
-    g.addColorStop(0.0, '#1e5fa8')
-    g.addColorStop(0.35, '#4b90d1')
-    g.addColorStop(0.65, '#9cc4e8')
-    g.addColorStop(0.85, '#f2d3a8')
-    g.addColorStop(1.0, '#ffe3be')
+    g.addColorStop(0.0, '#0f479e')
+    g.addColorStop(0.32, '#2d7cd6')
+    g.addColorStop(0.62, '#86c2f0')
+    g.addColorStop(0.84, '#fbd098')
+    g.addColorStop(1.0, '#ffba75')
   } else {
     g.addColorStop(0.0, '#2c5f6e')
     g.addColorStop(0.35, '#598d8b')
@@ -740,15 +970,16 @@ export function createSkyTexture(era: '2026' | '2126'): THREE.CanvasTexture {
   ctx.fillStyle = g
   ctx.fillRect(0, 0, 512, 512)
 
-  // Soft sunlit clouds
+  // Sunlit cumulus clouds with warm golden undersides
   const rand = seededRandom(era === '2026' ? 777 : 888)
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 34; i++) {
     const cx = rand() * 512
-    const cy = 60 + rand() * 280
-    const rx = 35 + rand() * 95
-    const ry = 10 + rand() * 26
+    const cy = 50 + rand() * 290
+    const rx = 38 + rand() * 98
+    const ry = 12 + rand() * 30
     const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx)
-    cg.addColorStop(0, era === '2026' ? 'rgba(255,250,240,0.42)' : 'rgba(240,245,225,0.38)')
+    cg.addColorStop(0, era === '2026' ? 'rgba(255,252,244,0.68)' : 'rgba(240,245,225,0.42)')
+    cg.addColorStop(0.6, era === '2026' ? 'rgba(255,228,190,0.28)' : 'rgba(220,232,212,0.18)')
     cg.addColorStop(1, 'rgba(255,255,255,0)')
     ctx.fillStyle = cg
     ctx.save()

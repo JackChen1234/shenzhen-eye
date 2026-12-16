@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { ATRIUM_RADIUS, DOME_BASE_Y, DOME_TOP_Y, SKYLIGHT_RADIUS, SUN_POS, seededRandom } from './geometry'
-import { createSkyTexture } from './textures'
+import { createContactAOTexture, createSkyTexture } from './textures'
 
 /**
  * Height of the "Shenzhen Eye" funnel ceiling at radius `r`.
@@ -271,19 +271,34 @@ export function buildFermatDome(era: '2026' | '2126'): DomeBuildResult {
     profile.push(new THREE.Vector2(0.62 + flare * 2.6, y))
   }
   const colGeo = new THREE.LatheGeometry(profile, 40)
+  const aoTex = createContactAOTexture()
+  const colAOMat = new THREE.MeshBasicMaterial({
+    map: aoTex,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.65,
+  })
   for (let i = 0; i < colCount; i++) {
     const a = ((i + 0.5) / colCount) * Math.PI * 2
+    const cx = Math.cos(a) * colR
+    const cz = Math.sin(a) * colR
     const col = new THREE.Mesh(colGeo, whiteMat)
-    col.position.set(Math.cos(a) * colR, 0, Math.sin(a) * colR)
+    col.position.set(cx, 0, cz)
     col.castShadow = true
     col.receiveShadow = true
     group.add(col)
+
+    // Grounding Contact AO shadow ring at column base
+    const ao = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), colAOMat)
+    ao.rotation.x = -Math.PI / 2
+    ao.position.set(cx, 0.006, cz)
+    group.add(ao)
   }
 
-  // 8. Soft volumetric shaft aligned with the sun through the oculus
+  // 8. Soft golden-hour volumetric shaft aligned with the 16:30 sun through the oculus
   const sunDir = new THREE.Vector3(SUN_POS.x, SUN_POS.y, SUN_POS.z).normalize()
-  const beamLen = 24
-  const beamGeo = new THREE.CylinderGeometry(SKYLIGHT_RADIUS * 0.95, SKYLIGHT_RADIUS * 1.15, beamLen, 48, 1, true)
+  const beamLen = 28
+  const beamGeo = new THREE.CylinderGeometry(SKYLIGHT_RADIUS * 0.94, SKYLIGHT_RADIUS * 1.25, beamLen, 48, 1, true)
   const beamMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -291,8 +306,8 @@ export function buildFermatDome(era: '2026' | '2126'): DomeBuildResult {
     side: THREE.DoubleSide,
     uniforms: {
       uTime: { value: 0 },
-      uColor: { value: new THREE.Color(is2126 ? 0xcfe8b0 : 0xfff1d6) },
-      uIntensity: { value: is2126 ? 0.16 : 0.07 },
+      uColor: { value: new THREE.Color(is2126 ? 0xcfe8b0 : 0xffd596) },
+      uIntensity: { value: is2126 ? 0.16 : 0.095 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -314,9 +329,9 @@ export function buildFermatDome(era: '2026' | '2126'): DomeBuildResult {
       varying vec3 vNormal;
       varying vec3 vViewPos;
       void main() {
-        float facing = pow(abs(dot(normalize(vNormal), normalize(vViewPos))), 1.6);
-        float fade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.85, vUv.y);
-        float motes = 0.85 + 0.15 * sin(vUv.x * 50.0 + uTime * 0.3);
+        float facing = pow(abs(dot(normalize(vNormal), normalize(vViewPos))), 1.55);
+        float fade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.84, vUv.y);
+        float motes = 0.84 + 0.16 * sin(vUv.x * 50.0 + uTime * 0.3);
         gl_FragColor = vec4(uColor, facing * fade * motes * uIntensity);
       }
     `,
@@ -327,10 +342,58 @@ export function buildFermatDome(era: '2026' | '2126'): DomeBuildResult {
   beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), sunDir)
   group.add(beam)
 
+  // Subtle sunlit Tyndall dust motes dancing inside the 2026 golden sunbeam (anime atmosphere)
+  let moteMat: THREE.ShaderMaterial | null = null
+  if (!is2126) {
+    const moteCount = 140
+    const mPos = new Float32Array(moteCount * 3)
+    const mPhase = new Float32Array(moteCount)
+    for (let i = 0; i < moteCount; i++) {
+      const a = rand() * Math.PI * 2
+      const r = rand() * 8.5
+      mPos[i * 3] = Math.cos(a) * r - 2.5
+      mPos[i * 3 + 1] = 1.0 + rand() * 14.0
+      mPos[i * 3 + 2] = Math.sin(a) * r + 2.0
+      mPhase[i] = rand() * Math.PI * 2
+    }
+    const mGeo = new THREE.BufferGeometry()
+    mGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3))
+    mGeo.setAttribute('aPhase', new THREE.BufferAttribute(mPhase, 1))
+    moteMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: /* glsl */ `
+        attribute float aPhase;
+        uniform float uTime;
+        varying float vAlpha;
+        void main() {
+          vec3 p = position;
+          p.y += sin(uTime * 0.35 + aPhase) * 0.35;
+          p.x += cos(uTime * 0.25 + aPhase) * 0.25;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = clamp(18.0 / -mv.z, 1.5, 4.5);
+          vAlpha = 0.22 + 0.32 * sin(uTime * 1.4 + aPhase);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying float vAlpha;
+        void main() {
+          float d = length(gl_PointCoord - 0.5);
+          gl_FragColor = vec4(1.0, 0.9, 0.68, smoothstep(0.5, 0.05, d) * vAlpha);
+        }
+      `,
+    })
+    group.add(new THREE.Points(mGeo, moteMat))
+  }
+
   return {
     group,
     update(elapsed: number) {
       beamMat.uniforms.uTime.value = elapsed
+      if (moteMat) moteMat.uniforms.uTime.value = elapsed
     },
   }
 }

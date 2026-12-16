@@ -86,7 +86,8 @@ async function init() {
 
   const dome2026 = buildFermatDome('2026')
   scene2026.add(dome2026.group)
-  scene2026.add(buildStation('2026'))
+  const station2026 = buildStation('2026')
+  scene2026.add(station2026.group)
 
   ui.setProgress(52, '正在构建 2126 百年时空与亚热带生态…')
   await new Promise((r) => requestAnimationFrame(r))
@@ -99,7 +100,8 @@ async function init() {
 
   const dome2126 = buildFermatDome('2126')
   scene2126.add(dome2126.group)
-  scene2126.add(buildStation('2126'))
+  const station2126 = buildStation('2126')
+  scene2126.add(station2126.group)
   const overgrowth = buildOvergrowth()
   scene2126.add(overgrowth.group)
 
@@ -161,6 +163,8 @@ async function init() {
 
     dome2026.update(elapsed)
     dome2126.update(elapsed)
+    station2026.update(elapsed)
+    station2126.update(elapsed)
     overgrowth.update(elapsed)
     const trainTelemetry = trains.update(dt, elapsed)
 
