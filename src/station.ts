@@ -35,6 +35,7 @@ import {
   createMetroMapTexture,
   createPSDHeaderTexture,
   createPlatformBoardTexture,
+  createRealGranitePBR,
   createServiceSignTexture,
   createShopSignTexture,
   createStationSignTexture,
@@ -42,6 +43,7 @@ import {
   createTerrazzoTextures,
   createWallTileTextures,
   loadArtTexture,
+  loadRealTexture,
 } from './textures'
 
 export interface StationBuildResult {
@@ -61,15 +63,15 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
   const group = new THREE.Group()
   const animators: ((elapsed: number) => void)[] = []
 
-  const terrazzo = createTerrazzoTextures(is2126)
+  const floorTex = is2126 ? createTerrazzoTextures(true) : createRealGranitePBR(26)
   const floorMat = new THREE.MeshStandardMaterial({
-    map: terrazzo.map,
-    roughnessMap: terrazzo.roughnessMap,
-    normalMap: terrazzo.normalMap,
-    normalScale: new THREE.Vector2(0.38, 0.38),
-    roughness: is2126 ? 0.85 : 0.16,
-    metalness: is2126 ? 0.05 : 0.14,
-    envMapIntensity: is2126 ? 0.45 : 0.95,
+    map: floorTex.map,
+    roughnessMap: floorTex.roughnessMap,
+    normalMap: floorTex.normalMap,
+    normalScale: new THREE.Vector2(is2126 ? 0.38 : 0.42, is2126 ? 0.38 : 0.42),
+    roughness: is2126 ? 0.85 : 0.22,
+    metalness: is2126 ? 0.05 : 0.16,
+    envMapIntensity: is2126 ? 0.45 : 1.15,
   })
 
   const wallTiles = createWallTileTextures(is2126)
@@ -90,10 +92,11 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
 
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: is2126 ? 0x7c968c : 0xd6eefc,
-    roughness: is2126 ? 0.42 : 0.06,
-    metalness: 0.04,
+    roughness: is2126 ? 0.42 : 0.05,
+    metalness: 0.08,
+    envMapIntensity: is2126 ? 0.5 : 1.5,
     transparent: true,
-    opacity: is2126 ? 0.36 : 0.24,
+    opacity: is2126 ? 0.36 : 0.28,
     side: THREE.DoubleSide,
     depthWrite: false,
   })
@@ -1255,6 +1258,106 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
     )
     b2Light.position.set(0, B2F_Y + 3.8, z)
     group.add(b2Light)
+  }
+
+  // =========================================================================
+  // 5b. REAL WIKIMEDIA GANGXIA NORTH ARCHITECTURAL LANDMARKS (CC BY-SA / CC0)
+  // =========================================================================
+  // 1) Iconic "费马螺旋织构'天眼'" Champagne-Gold Engraved Relief Art Wall (North B1F Concourse)
+  const fermatAlbedo = loadRealTexture('artwall_fermat.webp', { isColor: true })
+  const fermatNormal = loadRealTexture('artwall_fermat_normal.webp', { isColor: false })
+  const fermatWallMat = new THREE.MeshStandardMaterial({
+    map: fermatAlbedo,
+    normalMap: fermatNormal,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    color: is2126 ? 0x868c7c : 0xffffff,
+    roughness: is2126 ? 0.78 : 0.32,
+    metalness: is2126 ? 0.25 : 0.58,
+    envMapIntensity: 1.25,
+  })
+  const fermatGroup = new THREE.Group()
+  const fermatFrame = new THREE.Mesh(new THREE.BoxGeometry(10.6, 5.8, 0.14), darkMetalMat)
+  fermatGroup.add(fermatFrame)
+  const fermatMural = new THREE.Mesh(new THREE.PlaneGeometry(10.2, 5.4), fermatWallMat)
+  fermatMural.position.z = 0.08
+  fermatGroup.add(fermatMural)
+  if (!is2126) {
+    const fermatWash = new THREE.Mesh(
+      new THREE.BoxGeometry(10.2, 0.06, 0.18),
+      new THREE.MeshBasicMaterial({ color: 0xfff0d4 })
+    )
+    fermatWash.position.set(0, 2.86, 0.16)
+    fermatGroup.add(fermatWash)
+  }
+  fermatGroup.position.set(0, B1F_Y + 3.15, -35.6)
+  group.add(fermatGroup)
+
+  // 2) Real Line 2 "桃花源" Peach Blossom Art Wall + Shenzhen Metro Stainless Guardrails (East Wing)
+  const peachAlbedo = loadRealTexture('artwall_peach.webp', { isColor: true })
+  const peachMat = new THREE.MeshStandardMaterial({
+    map: peachAlbedo,
+    color: is2126 ? 0x7a8074 : 0xffffff,
+    roughness: is2126 ? 0.85 : 0.26,
+    metalness: 0.08,
+  })
+  const peachGroup = new THREE.Group()
+  const peachFrame = new THREE.Mesh(new THREE.BoxGeometry(8.8, 3.6, 0.12), darkMetalMat)
+  peachGroup.add(peachFrame)
+  const peachFace = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 3.35), peachMat)
+  peachFace.position.z = 0.07
+  peachGroup.add(peachFace)
+  // Stainless steel crowd-control guardrail matching Wikimedia photo
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x5c625a : 0xdce2e8,
+    roughness: is2126 ? 0.72 : 0.18,
+    metalness: 0.88,
+  })
+  for (let gx = -3.8; gx <= 3.81; gx += 1.9) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.02, 10), chromeMat)
+    post.position.set(gx, -1.55, 0.78)
+    peachGroup.add(post)
+  }
+  const railTop = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 7.8, 10), chromeMat)
+  railTop.rotation.z = Math.PI / 2
+  railTop.position.set(0, -1.06, 0.78)
+  peachGroup.add(railTop)
+  const railMid = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 7.8, 10), chromeMat)
+  railMid.rotation.z = Math.PI / 2
+  railMid.position.set(0, -1.52, 0.78)
+  peachGroup.add(railMid)
+  peachGroup.position.set(27.6, B1F_Y + 2.05, -6.72)
+  group.add(peachGroup)
+
+  // 3) Real CC0 Gangxia North Street Map & Station Floor Plan Backlit Guide Kiosks (North & South Atrium)
+  const streetMapTex = loadRealTexture('streetmap.webp', { isColor: true })
+  const streetMapMat = new THREE.MeshStandardMaterial({
+    map: streetMapTex,
+    emissive: is2126 ? new THREE.Color(0x000000) : new THREE.Color(0xffffff),
+    emissiveMap: streetMapTex,
+    emissiveIntensity: is2126 ? 0 : 0.34,
+    roughness: 0.22,
+    metalness: 0.04,
+  })
+  for (const [kx, kz, ry] of [
+    [-8.6, -15.8, Math.PI * 0.12],
+    [8.6, 15.8, Math.PI + Math.PI * 0.12],
+  ] as [number, number, number][]) {
+    const kiosk = new THREE.Group()
+    const base = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.65, 0.28), darkMetalMat)
+    base.position.y = 0.325
+    kiosk.add(base)
+    const board = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1.82, 0.14), darkMetalMat)
+    board.position.y = 1.56
+    kiosk.add(board)
+    for (const side of [-1, 1]) {
+      const mapFace = new THREE.Mesh(new THREE.PlaneGeometry(3.32, 1.66), streetMapMat)
+      mapFace.position.set(0, 1.56, side * 0.076)
+      if (side < 0) mapFace.rotation.y = Math.PI
+      kiosk.add(mapFace)
+    }
+    kiosk.position.set(kx, B1F_Y, kz)
+    kiosk.rotation.y = ry
+    group.add(kiosk)
   }
 
   // Mount Line 2/8 East Platform, B2F->B3F Transfer Stairs, B3F Line 10 Platform & 4 Line Entrances

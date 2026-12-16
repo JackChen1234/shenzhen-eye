@@ -53,24 +53,24 @@ export function buildFermatDome(era: '2026' | '2126'): DomeBuildResult {
   const rand = seededRandom(is2126 ? 42126 : 42026)
 
   const finMat = new THREE.MeshStandardMaterial({
-    color: is2126 ? 0x77776c : 0xd2d6dc,
-    roughness: is2126 ? 0.85 : 0.48,
-    metalness: is2126 ? 0.2 : 0.16,
+    color: is2126 ? 0x77776c : 0xf4f6fa,
+    roughness: is2126 ? 0.85 : 0.34,
+    metalness: is2126 ? 0.2 : 0.12,
     side: THREE.DoubleSide,
   })
 
-  // Recessed shadow-gap ceiling shell behind the spiral ribs so the Fermat lattice pops cleanly
+  // Deep pitch-black structural plenum behind the spiral ribs (matches real Gangxia North Wikimedia photos)
   const shellMat = new THREE.MeshStandardMaterial({
-    color: is2126 ? 0x4c4f47 : 0x6b737d,
-    roughness: 0.9,
-    metalness: 0,
+    color: is2126 ? 0x262925 : 0x0d1016,
+    roughness: 0.92,
+    metalness: 0.05,
     side: THREE.DoubleSide,
   })
 
   const whiteMat = new THREE.MeshStandardMaterial({
-    color: is2126 ? 0x6e6d63 : 0xdde1e6,
-    roughness: is2126 ? 0.88 : 0.42,
-    metalness: 0.1,
+    color: is2126 ? 0x6e6d63 : 0xf0f3f7,
+    roughness: is2126 ? 0.88 : 0.22,
+    metalness: 0.08,
   })
 
   // 1. Sky dome (AI Makoto-Shinkai cumulus sky in 2026; humid subtropical haze in 2126)
@@ -259,42 +259,136 @@ export function buildFermatDome(era: '2026' | '2126'): DomeBuildResult {
   halo.position.y = DOME_TOP_Y - 0.15
   group.add(halo)
 
-  // 7. Sculpted white trumpet columns flaring into the ceiling at the atrium perimeter
-  const colCount = 8
-  const colR = ATRIUM_RADIUS - 1.6
-  const ceilAtCol = domeHeightAt(colR) - 0.3
-  const profile: THREE.Vector2[] = []
-  for (let i = 0; i <= 20; i++) {
-    const t = i / 20
-    const y = t * ceilAtCol
-    // Slim shaft, then an elegant trumpet flare in the top third
-    const flare = Math.pow(Math.max(0, (t - 0.55) / 0.45), 2.4)
-    profile.push(new THREE.Vector2(0.62 + flare * 2.6, y))
+  // 6b. Embedded oval/pill LED downlights inside the Fermat-spiral ceiling cells (matches real Wikimedia photos)
+  if (!is2126) {
+    const ledRings = [
+      { r: 10.2, count: 16 },
+      { r: 15.0, count: 24 },
+      { r: 19.6, count: 32 },
+    ]
+    const totalLeds = ledRings.reduce((s, x) => s + x.count, 0)
+    const ledGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.05, 12)
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0xf8fbff })
+    const ledMesh = new THREE.InstancedMesh(ledGeo, ledMat, totalLeds)
+    const dummy = new THREE.Object3D()
+    let li = 0
+    for (const ring of ledRings) {
+      const y = domeHeightAt(ring.r) - 0.14
+      for (let k = 0; k < ring.count; k++) {
+        const a = ((k + 0.5) / ring.count) * Math.PI * 2
+        dummy.position.set(Math.cos(a) * ring.r, y, Math.sin(a) * ring.r)
+        dummy.rotation.set(0, -a, 0)
+        dummy.scale.set(1.5, 1, 0.7) // elongated pill downlight
+        dummy.updateMatrix()
+        ledMesh.setMatrixAt(li++, dummy.matrix)
+      }
+    }
+    ledMesh.instanceMatrix.needsUpdate = true
+    group.add(ledMesh)
   }
-  const colGeo = new THREE.LatheGeometry(profile, 40)
+
+  // 7. Glossy white cylindrical columns with enamel seams + floating circular halo uplight collars
+  // (faithfully matching Gangxia North Wikimedia concourse & platform photos)
+  const colCount = 8
+  const colR = ATRIUM_RADIUS - 1.5
+  const ceilAtCol = domeHeightAt(colR) - 0.35
+  const colShaftGeo = new THREE.CylinderGeometry(0.95, 0.95, ceilAtCol, 36)
+  const colSeamMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x262824 : 0x2a313a,
+    roughness: 0.7,
+    metalness: 0.2,
+  })
+  const colHaloMat = new THREE.MeshBasicMaterial({
+    color: is2126 ? 0x4a5248 : 0xf4f8ff,
+  })
+  const colBaseMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x222622 : 0x1e242c,
+    roughness: 0.65,
+    metalness: 0.3,
+  })
   const aoTex = createContactAOTexture()
   const colAOMat = new THREE.MeshBasicMaterial({
     map: aoTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.65,
+    opacity: 0.68,
   })
   for (let i = 0; i < colCount; i++) {
     const a = ((i + 0.5) / colCount) * Math.PI * 2
     const cx = Math.cos(a) * colR
     const cz = Math.sin(a) * colR
-    const col = new THREE.Mesh(colGeo, whiteMat)
-    col.position.set(cx, 0, cz)
+
+    const col = new THREE.Mesh(colShaftGeo, whiteMat)
+    col.position.set(cx, ceilAtCol / 2, cz)
     col.castShadow = true
     col.receiveShadow = true
     group.add(col)
 
+    // Dark recessed plinth ring at floor
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 1.0, 0.22, 36), colBaseMat)
+    plinth.position.set(cx, 0.11, cz)
+    group.add(plinth)
+
+    // Horizontal enamel panel seam rings
+    for (const sy of [2.1, 4.3, 6.5]) {
+      if (sy < ceilAtCol - 0.8) {
+        const seam = new THREE.Mesh(new THREE.TorusGeometry(0.955, 0.015, 6, 36), colSeamMat)
+        seam.rotation.x = Math.PI / 2
+        seam.position.set(cx, sy, cz)
+        group.add(seam)
+      }
+    }
+
+    // Floating circular white ceiling collar + warm-white uplight ring (iconic Gangxia North detail)
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.95, 1.95, 0.16, 40), whiteMat)
+    collar.position.set(cx, ceilAtCol - 0.18, cz)
+    group.add(collar)
+    if (!is2126) {
+      const uplight = new THREE.Mesh(new THREE.RingGeometry(0.98, 1.65, 36), colHaloMat)
+      uplight.rotation.x = Math.PI / 2
+      uplight.position.set(cx, ceilAtCol - 0.27, cz)
+      group.add(uplight)
+    }
+
     // Grounding Contact AO shadow ring at column base
-    const ao = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), colAOMat)
+    const ao = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6), colAOMat)
     ao.rotation.x = -Math.PI / 2
     ao.position.set(cx, 0.006, cz)
     group.add(ao)
   }
+
+  // 7b. Second-level mezzanine glass gallery ring around the atrium perimeter (matches concourse_a.jpg)
+  const mezzR = ATRIUM_RADIUS - 0.15
+  const mezzDeckMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x5c6058 : 0xe4e8ee,
+    roughness: 0.45,
+    metalness: 0.15,
+  })
+  const mezzGlassMat = new THREE.MeshPhysicalMaterial({
+    color: is2126 ? 0x6c7c72 : 0xd8eaf8,
+    roughness: 0.08,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.38,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
+  const mezzSlab = new THREE.Mesh(new THREE.RingGeometry(mezzR - 1.2, mezzR + 0.6, 72), mezzDeckMat)
+  mezzSlab.rotation.x = -Math.PI / 2
+  mezzSlab.position.y = 4.6
+  group.add(mezzSlab)
+  const mezzFascia = new THREE.Mesh(
+    new THREE.CylinderGeometry(mezzR - 1.2, mezzR - 1.2, 0.42, 72, 1, true),
+    mezzDeckMat
+  )
+  mezzFascia.position.y = 4.42
+  group.add(mezzFascia)
+  const mezzRail = new THREE.Mesh(
+    new THREE.CylinderGeometry(mezzR - 1.18, mezzR - 1.18, 1.15, 72, 1, true),
+    mezzGlassMat
+  )
+  mezzRail.position.y = 5.2
+  group.add(mezzRail)
 
   // 8. Soft golden-hour volumetric shaft aligned with the 16:30 sun through the oculus
   const sunDir = new THREE.Vector3(SUN_POS.x, SUN_POS.y, SUN_POS.z).normalize()

@@ -707,6 +707,36 @@ export function loadArtTexture(filename: string): THREE.Texture {
 }
 
 /**
+ * Loads a real-photo PBR / architectural texture extracted from Wikimedia Commons Gangxia North photos.
+ */
+export function loadRealTexture(
+  filename: string,
+  { repeat = 1, isColor = true }: { repeat?: number; isColor?: boolean } = {}
+): THREE.Texture {
+  const tex = texLoader.load(`${import.meta.env.BASE_URL}real/${filename}`)
+  if (isColor) tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 8
+  if (repeat > 1) {
+    tex.wrapS = THREE.RepeatWrapping
+    tex.wrapT = THREE.RepeatWrapping
+    tex.repeat.set(repeat, repeat)
+  }
+  return tex
+}
+
+/**
+ * Real speckled grey polished granite PBR material set extracted directly from
+ * Wikimedia Commons Gangxia North platform photography (CC BY-SA 4.0).
+ */
+export function createRealGranitePBR(repeat = 26) {
+  return {
+    map: loadRealTexture('granite_albedo.webp', { repeat, isColor: true }),
+    normalMap: loadRealTexture('granite_normal.webp', { repeat, isColor: false }),
+    roughnessMap: loadRealTexture('granite_rough.webp', { repeat, isColor: false }),
+  }
+}
+
+/**
  * High-resolution 1024x512 anime-illustrated backlit advertising billboard (地铁灯箱广告牌).
  * When `artFile` is provided, composites the AI Makoto-Shinkai illustration underneath
  * crisp Chinese editorial typography and a recessed lightbox perimeter shadow.

@@ -36,10 +36,11 @@ async function init() {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
 
-  // Image-Based Lighting (IBL) for realistic granite, aluminum, and glass reflections
+  // Image-Based Lighting (IBL): start with RoomEnvironment, then upgrade 2026 reflections
+  // with real Wikimedia Gangxia North atrium panorama once loaded
   const pmrem = new THREE.PMREMGenerator(renderer)
-  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-  pmrem.dispose()
+  pmrem.compileEquirectangularShader()
+  const fallbackEnvTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
 
   const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.12, 260)
 
@@ -81,8 +82,18 @@ async function init() {
   const scene2026 = new THREE.Scene()
   scene2026.background = new THREE.Color(0x9bc4e6)
   scene2026.fog = new THREE.FogExp2(0xeaf0f5, 0.0042)
-  scene2026.environment = envTex
-  scene2026.environmentIntensity = 0.42
+  scene2026.environment = fallbackEnvTex
+  scene2026.environmentIntensity = 0.52
+
+  // Async upgrade to real Gangxia North atrium reflection map (glass tunnels & glossy columns reflect the real dome)
+  new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}real/atrium_env.webp`, (pano) => {
+    pano.mapping = THREE.EquirectangularReflectionMapping
+    pano.colorSpace = THREE.SRGBColorSpace
+    const realEnv = pmrem.fromEquirectangular(pano).texture
+    scene2026.environment = realEnv
+    pano.dispose()
+    pmrem.dispose()
+  })
 
   const dome2026 = buildFermatDome('2026')
   scene2026.add(dome2026.group)
@@ -95,7 +106,7 @@ async function init() {
   const scene2126 = new THREE.Scene()
   scene2126.background = new THREE.Color(0x7ca296)
   scene2126.fog = new THREE.FogExp2(0x88a496, 0.0135)
-  scene2126.environment = envTex
+  scene2126.environment = fallbackEnvTex
   scene2126.environmentIntensity = 0.35
 
   const dome2126 = buildFermatDome('2126')
