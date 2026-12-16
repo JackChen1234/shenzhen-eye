@@ -17,7 +17,9 @@ import {
   WEST_RAMP,
 } from './geometry'
 import {
+  createPSDHeaderTexture,
   createPlatformBoardTexture,
+  createServiceSignTexture,
   createStationSignTexture,
   createSteelTexture,
   createTerrazzoTextures,
@@ -26,8 +28,8 @@ import {
 /**
  * Builds the Gangxia North Station architectural structure:
  * - B1F circular concourse with central lightwell cutout & frameless glass balustrades
- * - West & East architectural escalator/ramp galleries connecting B1F to B2F
- * - B2F Glass Tunnel (signature transparent enclosure for Line 14 & Line 11)
+ * - West & East stepped escalator galleries connecting B1F to B2F
+ * - B2F Glass Tunnel & Platform Screen Doors (Line 14 & Line 11)
  * - Track beds, rails, deep tunnel portals, Shenzhen Metro signage, LED boards & lighting
  */
 export function buildStation(era: '2026' | '2126'): THREE.Group {
@@ -38,9 +40,11 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   const floorMat = new THREE.MeshStandardMaterial({
     map: terrazzo.map,
     roughnessMap: terrazzo.roughnessMap,
-    roughness: is2126 ? 0.85 : 0.2,
+    normalMap: terrazzo.normalMap,
+    normalScale: new THREE.Vector2(0.38, 0.38),
+    roughness: is2126 ? 0.85 : 0.16,
     metalness: is2126 ? 0.05 : 0.14,
-    envMapIntensity: is2126 ? 0.45 : 0.9,
+    envMapIntensity: is2126 ? 0.45 : 0.95,
   })
 
   const steelTex = createSteelTexture(is2126)
@@ -222,8 +226,29 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   addBalustrade(-LIGHTWELL_HALF_X, -LIGHTWELL_HALF_Z, -LIGHTWELL_HALF_X, LIGHTWELL_HALF_Z)
   addBalustrade(LIGHTWELL_HALF_X, -LIGHTWELL_HALF_Z, LIGHTWELL_HALF_X, LIGHTWELL_HALF_Z)
 
+  // Yellow tactile blind paving strips (盲道) & dark granite inlay border around lightwell
+  const tactileMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x6b6036 : 0xe5b82e,
+    roughness: is2126 ? 0.88 : 0.45,
+  })
+  const borderMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x383c36 : 0x3a4048,
+    roughness: is2126 ? 0.85 : 0.25,
+    metalness: 0.12,
+  })
+  for (const sz of [-LIGHTWELL_HALF_Z - 0.55, LIGHTWELL_HALF_Z + 0.55]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(LIGHTWELL_HALF_X * 2 + 1.4, 0.015, 0.35), tactileMat)
+    strip.position.set(0, B1F_Y + 0.008, sz)
+    strip.receiveShadow = true
+    group.add(strip)
+
+    const border = new THREE.Mesh(new THREE.BoxGeometry(LIGHTWELL_HALF_X * 2 + 0.6, 0.01, 0.3), borderMat)
+    border.position.set(0, B1F_Y + 0.005, sz * 0.97)
+    group.add(border)
+  }
+
   // =========================================================================
-  // 2. SHENZHEN METRO WAYFINDING SIGNAGE & B1F ARCHITECTURAL FURNITURE
+  // 2. SHENZHEN METRO WAYFINDING SIGNAGE, SERVICE PAVILION & TICKET MACHINES
   // =========================================================================
   const signTex = createStationSignTexture(is2126)
   const signMat = new THREE.MeshStandardMaterial({
@@ -256,6 +281,86 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     }
   }
 
+  // Circular Shenzhen Metro Customer Service Pavilion (客服中心) on North Concourse
+  const svcX = 0
+  const svcZ = -19.2
+  const svcDesk = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.3, 2.4, 1.05, 32),
+    new THREE.MeshStandardMaterial({
+      color: is2126 ? 0x4f524a : 0xf4f5f6,
+      roughness: is2126 ? 0.85 : 0.25,
+    })
+  )
+  svcDesk.position.set(svcX, 0.525, svcZ)
+  svcDesk.castShadow = true
+  svcDesk.receiveShadow = true
+  group.add(svcDesk)
+
+  const svcCanopy = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.65, 2.65, 0.38, 32),
+    darkMetalMat
+  )
+  svcCanopy.position.set(svcX, 2.95, svcZ)
+  svcCanopy.castShadow = true
+  group.add(svcCanopy)
+
+  const svcTex = createServiceSignTexture('客服中心', 'CUSTOMER SERVICE · CITY HUB', is2126)
+  const svcBanner = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.67, 2.67, 0.34, 32, 1, true),
+    new THREE.MeshStandardMaterial({
+      map: svcTex,
+      emissive: is2126 ? 0x0a0d0a : 0xffffff,
+      emissiveMap: svcTex,
+      emissiveIntensity: is2126 ? 0.08 : 0.65,
+      side: THREE.DoubleSide,
+    })
+  )
+  svcBanner.position.set(svcX, 2.95, svcZ)
+  group.add(svcBanner)
+
+  for (const angle of [0.8, 2.34, 3.94, 5.48]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.9, 10), darkMetalMat)
+    post.position.set(svcX + Math.cos(angle) * 2.1, 1.95, svcZ + Math.sin(angle) * 2.1)
+    group.add(post)
+  }
+
+  // Self-service Ticket Vending Machines (自动售票机) & City Hub Portal Frames
+  const tvmScreenMat = new THREE.MeshBasicMaterial({
+    color: is2126 ? 0x161a16 : 0x5bc0f8,
+  })
+  for (const side of [-1, 1]) {
+    // Bank of 4 ticket machines near the fare gates
+    for (let k = 0; k < 4; k++) {
+      const tx = side * 22.8
+      const tz = -2.2 + k * 1.35
+      const tvm = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.85, 0.95), darkMetalMat)
+      tvm.position.set(tx, 0.925, tz)
+      tvm.castShadow = true
+      group.add(tvm)
+
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.45), tvmScreenMat)
+      scr.position.set(tx - side * 0.38, 1.32, tz)
+      scr.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2
+      group.add(scr)
+    }
+
+    // Recessed architectural circular ceiling downlights along the outer perimeter
+    if (!is2126) {
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + 0.12
+        const lx = Math.cos(a) * (ATRIUM_RADIUS - 2.6)
+        const lz = Math.sin(a) * (ATRIUM_RADIUS - 2.6)
+        const fixture = new THREE.Mesh(
+          new THREE.CircleGeometry(0.32, 16),
+          new THREE.MeshBasicMaterial({ color: 0xfff6e5 })
+        )
+        fixture.rotation.x = Math.PI / 2
+        fixture.position.set(lx, 5.45, lz)
+        group.add(fixture)
+      }
+    }
+  }
+
   // Sculptural curved concourse benches
   const benchMat = new THREE.MeshStandardMaterial({
     color: is2126 ? 0x5c584e : 0xc9b89c,
@@ -270,12 +375,25 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     const bench = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.48, 0.85), benchMat)
     bench.position.set(bx, 0.24, bz)
     bench.rotation.y = ry
+    bench.castShadow = true
+    bench.receiveShadow = true
     group.add(bench)
   }
 
   // =========================================================================
-  // 3. ARCHITECTURAL RAMPS / ESCALATOR GALLERIES (B1F <-> B2F)
+  // 3. ARCHITECTURAL STEPPED ESCALATOR GALLERIES (B1F <-> B2F)
   // =========================================================================
+  const brushedSteelMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x5b5f57 : 0xc8d0d8,
+    roughness: is2126 ? 0.85 : 0.26,
+    metalness: is2126 ? 0.35 : 0.78,
+  })
+  const stepMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x353832 : 0x454c54,
+    roughness: 0.65,
+    metalness: 0.45,
+  })
+
   const buildRamp = (xMin: number, xMax: number, zTop: number, zBot: number) => {
     const cx = (xMin + xMax) / 2
     const dz = zBot - zTop
@@ -290,26 +408,45 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     // Rotate so local +Z points down-slope along dirZ
     rampGroup.rotation.x = dirZ > 0 ? -pitch : pitch
 
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(RAMP_WIDTH, 0.35, slopeLen + 0.6), floorMat)
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(RAMP_WIDTH, 0.35, slopeLen + 0.6), brushedSteelMat)
     deck.position.y = -0.175
     rampGroup.add(deck)
 
-    // Glass side walls & glowing handrail strips
+    // Stepped escalator treads along the slope (instanced for speed)
+    const treadCount = 34
+    const treadGeo = new THREE.BoxGeometry(RAMP_WIDTH - 0.36, 0.08, 0.42)
+    const treads = new THREE.InstancedMesh(treadGeo, stepMat, treadCount)
+    const dummy = new THREE.Object3D()
+    for (let i = 0; i < treadCount; i++) {
+      const zLocal = ((i / (treadCount - 1)) - 0.5) * (slopeLen - 0.6)
+      dummy.position.set(0, 0.02, zLocal)
+      dummy.rotation.set(dirZ > 0 ? pitch : -pitch, 0, 0)
+      dummy.updateMatrix()
+      treads.setMatrixAt(i, dummy.matrix)
+    }
+    treads.instanceMatrix.needsUpdate = true
+    rampGroup.add(treads)
+
+    // Brushed steel skirtings, glass balustrades & warm under-handrail LED strips
     for (const sx of [-RAMP_WIDTH / 2 + 0.05, RAMP_WIDTH / 2 - 0.05]) {
-      const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.15, slopeLen), glassMat)
-      sideGlass.position.set(sx, 0.575, 0)
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, slopeLen), brushedSteelMat)
+      skirt.position.set(sx, 0.14, 0)
+      rampGroup.add(skirt)
+
+      const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.05, slopeLen), glassMat)
+      sideGlass.position.set(sx, 0.68, 0)
       rampGroup.add(sideGlass)
 
       const handrail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, slopeLen), darkMetalMat)
-      handrail.position.set(sx, 1.15, 0)
+      handrail.position.set(sx, 1.2, 0)
       rampGroup.add(handrail)
 
       if (!is2126) {
         const led = new THREE.Mesh(
-          new THREE.BoxGeometry(0.04, 0.04, slopeLen),
-          new THREE.MeshBasicMaterial({ color: 0xffdf9e })
+          new THREE.BoxGeometry(0.035, 0.035, slopeLen),
+          new THREE.MeshBasicMaterial({ color: 0xffe4ad })
         )
-        led.position.set(sx * 0.92, 0.14, 0)
+        led.position.set(sx * 0.9, 0.22, 0)
         rampGroup.add(led)
       }
     }
@@ -330,7 +467,13 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     const px = side < 0 ? (B2F_WEST_PLAT.xMin + B2F_WEST_PLAT.xMax) / 2 : (B2F_EAST_PLAT.xMin + B2F_EAST_PLAT.xMax) / 2
     const platFloor = new THREE.Mesh(new THREE.BoxGeometry(platW, 0.4, platL), floorMat)
     platFloor.position.set(px, B2F_Y - 0.2, 0)
+    platFloor.receiveShadow = true
     group.add(platFloor)
+
+    // Yellow platform-edge safety tactile strip along the glass tunnel
+    const edgeSafety = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.015, platL - 2), tactileMat)
+    edgeSafety.position.set(side * (TUNNEL_HALF_W + 0.42), B2F_Y + 0.008, 0)
+    group.add(edgeSafety)
 
     // Outer B2F concourse wall
     const outerX = side < 0 ? B2F_WEST_PLAT.xMin - 0.2 : B2F_EAST_PLAT.xMax + 0.2
@@ -367,12 +510,13 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     group.add(board)
   }
 
-  // Signature B2F Glass Tunnel Enclosure (X = ±TUNNEL_HALF_W, extending along Z)
+  // Signature B2F Glass Tunnel Enclosure + Platform Screen Door (PSD) Route Headers
   const tunnelLen = 52
   const tunnelH = 4.65
   for (const side of [-1, 1]) {
     const gx = side * TUNNEL_HALF_W
     const isLine14 = side < 0
+    const line: '14' | '11' = isLine14 ? '14' : '11'
     const lineColor = isLine14 ? 0xf2c94c : 0x8f2d6c
 
     // Floor-to-ceiling structural glass wall
@@ -380,7 +524,27 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     glassWall.position.set(gx, B2F_Y + tunnelH / 2, 0)
     group.add(glassWall)
 
-    // Glowing Line 14 (Yellow) / Line 11 (Burgundy) LED header fascia along the glass tunnel
+    // Backlit PSD Route-Map Header Fascia above Platform Screen Doors
+    const psdTex = createPSDHeaderTexture(line, is2126)
+    const psdMat = new THREE.MeshStandardMaterial({
+      map: psdTex,
+      emissive: is2126 ? 0x050605 : 0xffffff,
+      emissiveMap: psdTex,
+      emissiveIntensity: is2126 ? 0.05 : 0.42,
+      roughness: 0.25,
+    })
+    const psdHeader = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.56, tunnelLen), [
+      psdMat,
+      psdMat,
+      darkMetalMat,
+      darkMetalMat,
+      darkMetalMat,
+      darkMetalMat,
+    ])
+    psdHeader.position.set(gx, B2F_Y + 2.65, 0)
+    group.add(psdHeader)
+
+    // Glowing Line 14 (Yellow) / Line 11 (Burgundy) LED header fascia along the top of the glass tunnel
     const header = new THREE.Mesh(
       new THREE.BoxGeometry(0.22, 0.34, tunnelLen),
       new THREE.MeshStandardMaterial({

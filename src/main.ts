@@ -112,7 +112,10 @@ async function init() {
 
   const compositor = new TimeWarpCompositor(
     Math.floor(window.innerWidth * dpr),
-    Math.floor(window.innerHeight * dpr)
+    Math.floor(window.innerHeight * dpr),
+    renderer,
+    scene2026,
+    camera
   )
 
   window.addEventListener('resize', () => {

@@ -1,12 +1,16 @@
 import * as THREE from 'three'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { createErosionNoiseTexture } from './textures'
 
 /**
- * Dual-world Time-Front Erosion Compositor (2026 <-> 2126).
- * Inspired by norio/tokyo-platform's createTimeFrontTSL:
- * - When settled at 2026 (age === 0) or 2126 (age === 1), renders directly to screen for full FPS.
- * - During the century transition (0 < age < 1), renders both eras to offscreen render targets
- *   and sweeps an organically eroding, luminous golden-cyan temporal wavefront across the viewport.
+ * Dual-world Post-Processing & Time-Front Erosion Compositor (2026 <-> 2126).
+ * - Settled eras (age = 0 or 1): renders via MSAA HDR EffectComposer -> UnrealBloomPass -> OutputPass
+ *   so the 9m oculus skylight, LED halos, cove strips, and train lamps have subtle photographic bloom.
+ * - During century transition (0 < age < 1): renders both eras to offscreen targets and sweeps
+ *   an organically eroding, luminous temporal wavefront across the viewport.
  */
 export class TimeWarpCompositor {
   private rt2026: THREE.WebGLRenderTarget
@@ -15,7 +19,11 @@ export class TimeWarpCompositor {
   private quadCamera: THREE.OrthographicCamera
   private material: THREE.ShaderMaterial
 
-  constructor(width: number, height: number) {
+  private composer?: EffectComposer
+  private renderPass?: RenderPass
+  private bloomPass?: UnrealBloomPass
+
+  constructor(width: number, height: number, renderer: THREE.WebGLRenderer, initialScene: THREE.Scene, camera: THREE.Camera) {
     const opts: THREE.RenderTargetOptions = {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
@@ -25,6 +33,23 @@ export class TimeWarpCompositor {
     }
     this.rt2026 = new THREE.WebGLRenderTarget(width, height, opts)
     this.rt2126 = new THREE.WebGLRenderTarget(width, height, opts)
+
+    // MSAA HalfFloat HDR EffectComposer for crisp anti-aliased architectural edges + subtle bloom
+    const msaaRT = new THREE.WebGLRenderTarget(width, height, {
+      type: THREE.HalfFloatType,
+      samples: 4,
+    })
+    this.composer = new EffectComposer(renderer, msaaRT)
+    this.composer.setPixelRatio(1)
+    this.composer.setSize(width, height)
+
+    this.renderPass = new RenderPass(initialScene, camera)
+    this.composer.addPass(this.renderPass)
+
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.22, 0.42, 0.88)
+    this.composer.addPass(this.bloomPass)
+
+    this.composer.addPass(new OutputPass())
 
     const erosionTex = createErosionNoiseTexture()
 
@@ -77,13 +102,10 @@ export class TimeWarpCompositor {
           vec3 bRaw = texture2D(uFuture, st).rgb;
 
           vec3 c = mix(beforeCol, afterCol, f);
-          // Chromatic temporal fringe
           c.r = mix(c.r, aRaw.r, glow * 0.42 * (1.0 - f));
           c.b = mix(c.b, bRaw.b, glow * 0.42 * f);
 
-          // Luminous golden-amber rim on the century boundary
           c += vec3(1.0, 0.72, 0.30) * (glow * 0.38 + rim * 0.54) * (0.24 + edge * 0.78);
-          // Subtle atmospheric veil mid-transition
           c += vec3(0.04, 0.08, 0.09) * sin(uAge * 3.14159265) * (local + 0.6);
 
           gl_FragColor = vec4(c, 1.0);
@@ -102,6 +124,8 @@ export class TimeWarpCompositor {
   resize(width: number, height: number) {
     this.rt2026.setSize(width, height)
     this.rt2126.setSize(width, height)
+    this.composer?.setSize(width, height)
+    this.bloomPass?.resolution.set(width, height)
   }
 
   render(
@@ -112,14 +136,16 @@ export class TimeWarpCompositor {
     age: number,
     elapsed: number
   ) {
-    if (age <= 0.0005) {
-      renderer.setRenderTarget(null)
-      renderer.render(scene2026, camera)
+    if (age <= 0.0005 && this.composer && this.renderPass) {
+      this.renderPass.scene = scene2026
+      this.renderPass.camera = camera
+      this.composer.render()
       return
     }
-    if (age >= 0.9995) {
-      renderer.setRenderTarget(null)
-      renderer.render(scene2126, camera)
+    if (age >= 0.9995 && this.composer && this.renderPass) {
+      this.renderPass.scene = scene2126
+      this.renderPass.camera = camera
+      this.composer.render()
       return
     }
 

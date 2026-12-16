@@ -21,39 +21,45 @@ function toTexture(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 1, srgb = t
 }
 
 /**
- * Polished terrazzo granite floor tiles for 2026 Gangxia North concourse.
+ * Polished warm-beige granite floor slabs for 2026 Gangxia North concourse,
+ * with procedural roughnessMap and normalMap for tile seams.
  */
 export function createTerrazzoTextures(weathered = false) {
   const size = 512
   const [c, ctx] = makeCanvas(size, size)
   const [rc, rctx] = makeCanvas(size, size)
+  const [nc, nctx] = makeCanvas(size, size)
   const rand = seededRandom(weathered ? 2126 : 2026)
 
-  // Base stone color
-  ctx.fillStyle = weathered ? '#686b63' : '#d9d8d2'
+  // Warm light-beige granite base in 2026 (real Gangxia North concourse tone)
+  ctx.fillStyle = weathered ? '#686b63' : '#e6e1d7'
   ctx.fillRect(0, 0, size, size)
 
-  rctx.fillStyle = weathered ? '#b8b8b8' : '#4a4a4a'
+  rctx.fillStyle = weathered ? '#b8b8b8' : '#323232'
   rctx.fillRect(0, 0, size, size)
 
-  // Subtle terrazzo mineral flecks
-  const flecks = weathered ? 2200 : 2800
+  // Flat neutral normal (128, 128, 255)
+  nctx.fillStyle = 'rgb(128, 128, 255)'
+  nctx.fillRect(0, 0, size, size)
+
+  // Subtle granite mineral flecks
+  const flecks = weathered ? 2200 : 3200
   for (let i = 0; i < flecks; i++) {
     const x = rand() * size
     const y = rand() * size
-    const r = 0.8 + rand() * 2.4
-    const v = weathered ? 60 + Math.floor(rand() * 75) : 175 + Math.floor(rand() * 65)
-    ctx.fillStyle = `rgba(${v},${v + (weathered ? 4 : -2)},${v - 4},0.45)`
+    const r = 0.7 + rand() * 2.1
+    const v = weathered ? 60 + Math.floor(rand() * 75) : 185 + Math.floor(rand() * 58)
+    ctx.fillStyle = `rgba(${v + 4},${v},${v - 8},0.42)`
     ctx.beginPath()
     ctx.arc(x, y, r, 0, Math.PI * 2)
     ctx.fill()
   }
 
-  // Tile grid (4x4 large architectural slabs)
+  // Tile grid (4x4 large architectural slabs) with beveled normal seams
   const step = size / 4
-  ctx.strokeStyle = weathered ? 'rgba(32,38,28,0.65)' : 'rgba(148,148,144,0.42)'
+  ctx.strokeStyle = weathered ? 'rgba(32,38,28,0.65)' : 'rgba(156,150,140,0.48)'
   ctx.lineWidth = weathered ? 3 : 2
-  rctx.strokeStyle = '#e0e0e0'
+  rctx.strokeStyle = '#dcdcdc'
   rctx.lineWidth = 3
   for (let i = 0; i <= 4; i++) {
     const p = i * step
@@ -61,6 +67,16 @@ export function createTerrazzoTextures(weathered = false) {
     ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(size, p); ctx.stroke()
     rctx.beginPath(); rctx.moveTo(p, 0); rctx.lineTo(p, size); rctx.stroke()
     rctx.beginPath(); rctx.moveTo(0, p); rctx.lineTo(size, p); rctx.stroke()
+
+    // Normal bevel edges along tile seams
+    nctx.fillStyle = 'rgb(96, 128, 255)'
+    nctx.fillRect(Math.max(0, p - 2), 0, 2, size)
+    nctx.fillStyle = 'rgb(160, 128, 255)'
+    nctx.fillRect(p, 0, 2, size)
+    nctx.fillStyle = 'rgb(128, 96, 255)'
+    nctx.fillRect(0, Math.max(0, p - 2), size, 2)
+    nctx.fillStyle = 'rgb(128, 160, 255)'
+    nctx.fillRect(0, p, size, 2)
   }
 
   if (weathered) {
@@ -102,6 +118,7 @@ export function createTerrazzoTextures(weathered = false) {
   return {
     map: toTexture(c, 10, 10, true),
     roughnessMap: toTexture(rc, 10, 10, false),
+    normalMap: toTexture(nc, 10, 10, false),
   }
 }
 
@@ -260,6 +277,85 @@ export function createPlatformBoardTexture(line: '14' | '11', weathered = false)
     ctx.moveTo(510, 96); ctx.lineTo(660, 145)
     ctx.stroke()
   }
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+/**
+ * Platform Screen Door (PSD) continuous route-map fascia for Line 14 & Line 11.
+ */
+export function createPSDHeaderTexture(line: '14' | '11', weathered = false): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(1024, 128)
+  const is14 = line === '14'
+  const accent = is14 ? '#f2c94c' : '#8f2d6c'
+
+  ctx.fillStyle = weathered ? '#252824' : '#f4f5f7'
+  ctx.fillRect(0, 0, 1024, 128)
+
+  // Colored line stripe along top
+  ctx.fillStyle = weathered ? '#4e5045' : accent
+  ctx.fillRect(0, 0, 1024, 24)
+
+  if (!weathered) {
+    // Route line bar with station dots
+    ctx.fillStyle = accent
+    ctx.fillRect(48, 72, 928, 6)
+
+    const stations = is14
+      ? ['岗厦北', '黄木岗', '罗湖北', '布吉', '石芽岭', '大运', '锦龙', '沙田']
+      : ['碧头', '松岗', '沙井', '机场', '宝安', '前海湾', '车公庙', '福田', '岗厦北']
+
+    stations.forEach((name, idx) => {
+      const x = 68 + (idx / (stations.length - 1)) * 888
+      const isCurrent = name === '岗厦北'
+      ctx.beginPath()
+      ctx.arc(x, 75, isCurrent ? 11 : 7, 0, Math.PI * 2)
+      ctx.fillStyle = isCurrent ? '#e63946' : '#ffffff'
+      ctx.fill()
+      ctx.lineWidth = 3
+      ctx.strokeStyle = isCurrent ? '#ffffff' : accent
+      ctx.stroke()
+
+      ctx.fillStyle = isCurrent ? '#11161c' : '#3a424d'
+      ctx.font = isCurrent ? '700 20px "PingFang SC", sans-serif' : '500 17px "PingFang SC", sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText(name, x, 108)
+    })
+
+    // Line title
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#182028'
+    ctx.font = '700 22px "PingFang SC", sans-serif'
+    ctx.fillText(is14 ? '14号线 · 岗厦北 Gangxia North' : '11号线 · 岗厦北 Gangxia North', 48, 52)
+  }
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = THREE.RepeatWrapping
+  tex.repeat.set(3, 1)
+  return tex
+}
+
+/**
+ * Customer Service Center (客服中心) & City Hub commercial signage.
+ */
+export function createServiceSignTexture(label: string, sub: string, weathered = false): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 128)
+  ctx.fillStyle = weathered ? '#202420' : '#131b24'
+  ctx.fillRect(0, 0, 512, 128)
+  ctx.fillStyle = weathered ? '#52584a' : '#f2c94c'
+  ctx.fillRect(0, 118, 512, 10)
+
+  ctx.textAlign = 'center'
+  ctx.fillStyle = weathered ? '#8e948a' : '#ffffff'
+  ctx.font = '700 40px "PingFang SC", "Microsoft YaHei", sans-serif'
+  ctx.fillText(label, 256, 58)
+
+  ctx.fillStyle = weathered ? '#687066' : '#a8b7c7'
+  ctx.font = '500 18px "Inter", sans-serif'
+  ctx.fillText(sub, 256, 94)
 
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
