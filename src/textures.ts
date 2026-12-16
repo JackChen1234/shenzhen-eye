@@ -737,6 +737,105 @@ export function createRealGranitePBR(repeat = 26) {
 }
 
 /**
+ * Unified Gangxia North architectural ceiling texture: crisp white diagonal diamond-truss
+ * beams floating over a deep pitch-black structural plenum with recessed round LED spotlights
+ * (matches real Wikimedia Gangxia North platform & concourse photography).
+ */
+export function createDiamondTrussCeilingTexture(weathered = false): THREE.CanvasTexture {
+  const size = 512
+  const [c, ctx] = makeCanvas(size, size)
+
+  // Deep pitch-black structural plenum void
+  ctx.fillStyle = weathered ? '#1b1f1b' : '#0b0e14'
+  ctx.fillRect(0, 0, size, size)
+
+  // Subtle dark mechanical ducts inside the black plenum
+  ctx.strokeStyle = weathered ? 'rgba(60,68,58,0.22)' : 'rgba(34,42,56,0.35)'
+  ctx.lineWidth = 10
+  for (let i = 0; i < size; i += 128) {
+    ctx.beginPath()
+    ctx.moveTo(i, 0)
+    ctx.lineTo(i, size)
+    ctx.stroke()
+  }
+
+  // Recessed round LED spotlights inside diamond cells
+  if (!weathered) {
+    for (const [lx, ly] of [
+      [128, 128],
+      [384, 384],
+    ]) {
+      const glow = ctx.createRadialGradient(lx, ly, 4, lx, ly, 36)
+      glow.addColorStop(0, 'rgba(255,255,255,0.95)')
+      glow.addColorStop(0.35, 'rgba(225,240,255,0.45)')
+      glow.addColorStop(1, 'rgba(225,240,255,0)')
+      ctx.fillStyle = glow
+      ctx.beginPath()
+      ctx.arc(lx, ly, 36, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+
+  // Crisp white diagonal diamond-truss aluminum ribs (45-degree + 135-degree + cross ribs)
+  const drawGrid = (color: string, width: number, offset: number) => {
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    const step = 128
+    for (let k = -size; k <= size * 2; k += step) {
+      ctx.beginPath()
+      ctx.moveTo(k + offset, 0)
+      ctx.lineTo(k + size + offset, size)
+      ctx.stroke()
+
+      ctx.beginPath()
+      ctx.moveTo(k + offset, size)
+      ctx.lineTo(k + size + offset, 0)
+      ctx.stroke()
+    }
+  }
+  // Soft shadow lip + crisp white front flange
+  drawGrid(weathered ? '#454840' : '#9aa4b2', 18, 3)
+  drawGrid(weathered ? '#6a6e62' : '#f2f5fa', 12, 0)
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 8
+  return tex
+}
+
+/**
+ * Authentic Shenzhen Metro curved yellow PSD floor decal: "下车通道 请勿站人 Keep Clear!"
+ * (matching Wikimedia Line 10 / Line 14 platform photography).
+ */
+export function createKeepClearDecalTexture(weathered = false): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 192)
+  ctx.clearRect(0, 0, 512, 192)
+
+  ctx.fillStyle = weathered ? 'rgba(130,115,52,0.68)' : '#f2c324'
+  ctx.beginPath()
+  ctx.roundRect(14, 18, 484, 156, 78)
+  ctx.fill()
+
+  ctx.strokeStyle = weathered ? '#484222' : '#181c22'
+  ctx.lineWidth = 6
+  ctx.stroke()
+
+  ctx.textAlign = 'center'
+  ctx.fillStyle = weathered ? '#2c2a1c' : '#15181e'
+  ctx.font = '800 44px "PingFang SC", "Microsoft YaHei", sans-serif'
+  ctx.fillText('下车通道  请勿站人', 256, 92)
+  ctx.font = '700 28px "Inter", sans-serif'
+  ctx.fillText('KEEP CLEAR · ALIGHTING ZONE', 256, 138)
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 8
+  return tex
+}
+
+/**
  * High-resolution 1024x512 anime-illustrated backlit advertising billboard (地铁灯箱广告牌).
  * When `artFile` is provided, composites the AI Makoto-Shinkai illustration underneath
  * crisp Chinese editorial typography and a recessed lightbox perimeter shadow.

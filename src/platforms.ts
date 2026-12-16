@@ -13,7 +13,9 @@ import {
 } from './geometry'
 import { createContactAO, createMetroBench, createRecyclingBin, type SharedPropMats } from './props'
 import {
+  createDiamondTrussCeilingTexture,
   createFloorDecalTexture,
+  createKeepClearDecalTexture,
   createLineEntranceTotemTexture,
   createPSDHeaderTexture,
   createPlatformBoardTexture,
@@ -339,9 +341,41 @@ export function buildMultiLinePlatforms(era: '2026' | '2126', m: PlatformMats): 
   b3Floor.receiveShadow = true
   group.add(b3Floor)
 
-  const b3Ceil = new THREE.Mesh(new THREE.BoxGeometry(b3W + 2, 0.35, b3D + 1.2), m.wall)
+  const b3CeilTex = createDiamondTrussCeilingTexture(is2126)
+  b3CeilTex.repeat.set(9, 2.5)
+  const b3CeilMat = new THREE.MeshStandardMaterial({
+    map: b3CeilTex,
+    emissive: is2126 ? new THREE.Color(0x000000) : new THREE.Color(0xffffff),
+    emissiveMap: b3CeilTex,
+    emissiveIntensity: is2126 ? 0 : 0.24,
+    roughness: 0.45,
+    metalness: 0.15,
+  })
+  const b3Ceil = new THREE.Mesh(new THREE.BoxGeometry(b3W + 2, 0.35, b3D + 1.2), b3CeilMat)
   b3Ceil.position.set(0, B3F_Y + b3H, b3MidZ)
   group.add(b3Ceil)
+
+  // Glossy white cylindrical platform columns with floating circular halo collars (matches plat_l14.jpg & plat_l10.jpg)
+  const platColMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x6e7066 : 0xf2f5f9,
+    roughness: is2126 ? 0.85 : 0.18,
+    metalness: 0.1,
+  })
+  const platHaloMat = new THREE.MeshBasicMaterial({ color: is2126 ? 0x454c44 : 0xf6f9ff })
+  for (const cx of [-12, 12]) {
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, b3H - 0.2, 28), platColMat)
+    shaft.position.set(cx, B3F_Y + (b3H - 0.2) / 2, b3MidZ + 1.1)
+    group.add(shaft)
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.42, 0.12, 32), platColMat)
+    collar.position.set(cx, B3F_Y + b3H - 0.25, b3MidZ + 1.1)
+    group.add(collar)
+    if (!is2126) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 1.24, 32), platHaloMat)
+      ring.rotation.x = Math.PI / 2
+      ring.position.set(cx, B3F_Y + b3H - 0.32, b3MidZ + 1.1)
+      group.add(ring)
+    }
+  }
 
   // Back wall (South side of B3F platform) & East/West end walls
   const b3SouthWall = new THREE.Mesh(new THREE.BoxGeometry(b3W + 2, b3H, 0.4), m.wall)
@@ -382,10 +416,31 @@ export function buildMultiLinePlatforms(era: '2026' | '2126', m: PlatformMats): 
   line10Top.position.set(0, B3F_Y + b3H - 0.35, LINE10_PSD_Z)
   group.add(line10Top)
 
-  // Yellow tactile safety line along Line 10 PSDs
+  // Yellow tactile safety line & authentic "下车通道 请勿站人 Keep Clear!" floor decals along Line 10 & Line 2/8 PSDs
   const line10Safety = new THREE.Mesh(new THREE.BoxGeometry(b3W - 1, 0.016, 0.28), m.tactile)
   line10Safety.position.set(0, B3F_Y + 0.008, LINE10_PSD_Z + 0.48)
   group.add(line10Safety)
+
+  const keepClearTex = createKeepClearDecalTexture(is2126)
+  const keepClearMat = new THREE.MeshStandardMaterial({
+    map: keepClearTex,
+    transparent: true,
+    depthWrite: false,
+    roughness: 0.4,
+  })
+  for (const dx of [-13.5, -7.5, -1.5, 4.5, 10.5]) {
+    const kc = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.65), keepClearMat)
+    kc.rotation.x = -Math.PI / 2
+    kc.position.set(dx, B3F_Y + 0.014, LINE10_PSD_Z + 1.05)
+    group.add(kc)
+  }
+  for (const dz of [-6.4, -2.0, 2.4, 6.8]) {
+    const kc2 = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.65), keepClearMat)
+    kc2.rotation.x = -Math.PI / 2
+    kc2.rotation.z = Math.PI / 2
+    kc2.position.set(LINE2_PSD_X - 1.05, B1F_Y + 0.014, dz)
+    group.add(kc2)
+  }
 
   // Line 10 Hanging LED Arrival Boards, Benches, Recycling Bins & Timetable Totem on B3F
   const board10Tex = createPlatformBoardTexture('10', is2126)

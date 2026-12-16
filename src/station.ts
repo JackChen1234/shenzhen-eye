@@ -30,8 +30,10 @@ import {
 } from './props'
 import {
   createBillboardTexture,
+  createDiamondTrussCeilingTexture,
   createDirectionalSignTexture,
   createFloorDecalTexture,
+  createKeepClearDecalTexture,
   createMetroMapTexture,
   createPSDHeaderTexture,
   createPlatformBoardTexture,
@@ -229,9 +231,14 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
   // =========================================================================
   // 1B. EXTENDING CONCOURSE WINGS (Full Interior Scenes for W/E/N/S)
   // =========================================================================
+  const wingCeilTex = createDiamondTrussCeilingTexture(is2126)
+  wingCeilTex.repeat.set(6, 4)
   const wingCeilMat = new THREE.MeshStandardMaterial({
-    color: is2126 ? 0x52564e : 0xd6dbe0,
-    roughness: 0.55,
+    map: wingCeilTex,
+    emissive: is2126 ? new THREE.Color(0x000000) : new THREE.Color(0xffffff),
+    emissiveMap: wingCeilTex,
+    emissiveIntensity: is2126 ? 0 : 0.22,
+    roughness: 0.48,
     metalness: 0.15,
   })
   const shopGlowMat = new THREE.MeshStandardMaterial({
@@ -1358,6 +1365,62 @@ export function buildStation(era: '2026' | '2126'): StationBuildResult {
     kiosk.position.set(kx, B1F_Y, kz)
     kiosk.rotation.y = ry
     group.add(kiosk)
+  }
+
+  // 4) Style-matched architectural extension vistas for South & West City Hub corridors
+  const makeVistaPortal = (
+    file: string,
+    w: number,
+    h: number,
+    pos: [number, number, number],
+    rotY: number
+  ) => {
+    const tex = loadRealTexture(file, { isColor: true })
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissive: is2126 ? new THREE.Color(0x101812) : new THREE.Color(0xffffff),
+      emissiveMap: tex,
+      emissiveIntensity: is2126 ? 0.12 : 0.52,
+      color: is2126 ? 0x6c786c : 0xffffff,
+      roughness: 0.2,
+    })
+    const g = new THREE.Group()
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.36, h + 0.24, 0.16), darkMetalMat)
+    g.add(frame)
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat)
+    face.position.z = 0.09
+    g.add(face)
+    g.position.set(pos[0], pos[1], pos[2])
+    g.rotation.y = rotY
+    group.add(g)
+  }
+  // Far South Wing -> Shenzhen Eye Shopping Center South Corridor (City Hub)
+  makeVistaPortal('ext_south_cityhub.webp', 12.6, 5.2, [0, B1F_Y + 2.65, 35.6], Math.PI)
+  // Far West Wing -> West City Hub Sunken Garden Plaza
+  makeVistaPortal('ext_west_cityhub.webp', 12.6, 5.2, [-35.6, B1F_Y + 2.65, 0], Math.PI / 2)
+
+  // 5) Authentic Shenzhen Metro yellow "下车通道 请勿站人 Keep Clear!" floor decals on B2F Line 14 & Line 11 platforms
+  const b2KeepClearTex = createKeepClearDecalTexture(is2126)
+  const b2KeepClearMat = new THREE.MeshStandardMaterial({
+    map: b2KeepClearTex,
+    transparent: true,
+    depthWrite: false,
+    roughness: 0.4,
+  })
+  for (const dz of [-12, -6, 0, 6, 12]) {
+    // West platform (Line 14)
+    const kcW = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.65), b2KeepClearMat)
+    kcW.rotation.x = -Math.PI / 2
+    kcW.rotation.z = Math.PI / 2
+    kcW.position.set(-TUNNEL_HALF_W - 0.95, B2F_Y + 0.014, dz)
+    group.add(kcW)
+
+    // East platform (Line 11)
+    const kcE = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.65), b2KeepClearMat)
+    kcE.rotation.x = -Math.PI / 2
+    kcE.rotation.z = -Math.PI / 2
+    kcE.position.set(TUNNEL_HALF_W + 0.95, B2F_Y + 0.014, dz)
+    group.add(kcE)
   }
 
   // Mount Line 2/8 East Platform, B2F->B3F Transfer Stairs, B3F Line 10 Platform & 4 Line Entrances

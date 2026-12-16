@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { ATRIUM_RADIUS, DOME_BASE_Y, DOME_TOP_Y, SKYLIGHT_RADIUS, SUN_POS, seededRandom } from './geometry'
-import { createContactAOTexture, createSkyTexture, loadArtTexture } from './textures'
+import { createContactAOTexture, loadArtTexture, loadRealTexture } from './textures'
 
 /**
  * Height of the "Shenzhen Eye" funnel ceiling at radius `r`.
@@ -73,8 +73,8 @@ export function buildFermatDome(era: '2026' | '2126'): DomeBuildResult {
     metalness: 0.08,
   })
 
-  // 1. Sky dome (AI Makoto-Shinkai cumulus sky in 2026; humid subtropical haze in 2126)
-  const skyMap = is2126 ? createSkyTexture('2126') : loadArtTexture('sky_2026.webp')
+  // 1. Sky dome (AI Makoto-Shinkai cumulus sky in 2026; style-matched 2126 overgrown CBD sky in 2126)
+  const skyMap = is2126 ? loadRealTexture('ext_2126_sky.webp') : loadArtTexture('sky_2026.webp')
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(140, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.5),
     new THREE.MeshBasicMaterial({ map: skyMap, side: THREE.BackSide, depthWrite: false, fog: false })
