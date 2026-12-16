@@ -123,41 +123,76 @@ export function createTerrazzoTextures(weathered = false) {
 }
 
 /**
- * Architectural steel / concrete wall texture (clean white in 2026, oxidized patina in 2126).
+ * Architectural wall tile / enamel panel texture + normalMap (2026 clean porcelain/enamel panels, 2126 weathered patina).
  */
-export function createSteelTexture(weathered = false): THREE.CanvasTexture {
-  const size = 256
+export function createWallTileTextures(weathered = false) {
+  const size = 512
   const [c, ctx] = makeCanvas(size, size)
+  const [nc, nctx] = makeCanvas(size, size)
   const rand = seededRandom(weathered ? 9926 : 1026)
 
-  ctx.fillStyle = weathered ? '#6f6c64' : '#eceef0'
+  ctx.fillStyle = weathered ? '#6f6c64' : '#e8ecf0'
   ctx.fillRect(0, 0, size, size)
 
-  // Fine brushed grain
-  for (let i = 0; i < 400; i++) {
+  nctx.fillStyle = 'rgb(128, 128, 255)'
+  nctx.fillRect(0, 0, size, size)
+
+  // Subtle ceramic/enamel micro-grain
+  for (let i = 0; i < 600; i++) {
     const y = rand() * size
-    const alpha = weathered ? 0.12 : 0.04
+    const alpha = weathered ? 0.1 : 0.03
     ctx.fillStyle = rand() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(40,45,50,${alpha})`
     ctx.fillRect(0, y, size, 1 + rand() * 2)
   }
 
+  // Architectural rectangular wall tile / panel grid (4 cols x 8 rows)
+  const cols = 4
+  const rows = 8
+  const cw = size / cols
+  const rh = size / rows
+  ctx.strokeStyle = weathered ? 'rgba(32,36,28,0.55)' : 'rgba(160,168,176,0.55)'
+  ctx.lineWidth = weathered ? 3 : 2
+  for (let i = 0; i <= cols; i++) {
+    const x = i * cw
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, size); ctx.stroke()
+    nctx.fillStyle = 'rgb(96, 128, 255)'
+    nctx.fillRect(Math.max(0, x - 2), 0, 2, size)
+    nctx.fillStyle = 'rgb(160, 128, 255)'
+    nctx.fillRect(x, 0, 2, size)
+  }
+  for (let j = 0; j <= rows; j++) {
+    const y = j * rh
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(size, y); ctx.stroke()
+    nctx.fillStyle = 'rgb(128, 96, 255)'
+    nctx.fillRect(0, Math.max(0, y - 2), size, 2)
+    nctx.fillStyle = 'rgb(128, 160, 255)'
+    nctx.fillRect(0, y, size, 2)
+  }
+
   if (weathered) {
     // Rust & rain streaks
-    for (let i = 0; i < 38; i++) {
+    for (let i = 0; i < 48; i++) {
       const x = rand() * size
       const y = rand() * size
-      const w = 6 + rand() * 26
-      const h = 30 + rand() * 90
+      const w = 8 + rand() * 32
+      const h = 40 + rand() * 120
       const g = ctx.createLinearGradient(x, y, x, y + h)
       const isMoss = rand() > 0.62
-      g.addColorStop(0, isMoss ? 'rgba(58,84,48,0.45)' : 'rgba(122,72,42,0.5)')
+      g.addColorStop(0, isMoss ? 'rgba(58,84,48,0.48)' : 'rgba(122,72,42,0.5)')
       g.addColorStop(1, 'rgba(80,60,45,0)')
       ctx.fillStyle = g
       ctx.fillRect(x, y, w, h)
     }
   }
 
-  return toTexture(c, 2, 2, true)
+  return {
+    map: toTexture(c, 6, 2, true),
+    normalMap: toTexture(nc, 6, 2, false),
+  }
+}
+
+export function createSteelTexture(weathered = false): THREE.CanvasTexture {
+  return createWallTileTextures(weathered).map
 }
 
 /**
@@ -356,6 +391,261 @@ export function createServiceSignTexture(label: string, sub: string, weathered =
   ctx.fillStyle = weathered ? '#687066' : '#a8b7c7'
   ctx.font = '500 18px "Inter", sans-serif'
   ctx.fillText(sub, 256, 94)
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+/**
+ * Self-service Ticket Vending Machine (TVM) touchscreen UI texture.
+ */
+export function createTVMScreenTexture(weathered = false): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 256)
+  ctx.fillStyle = weathered ? '#111512' : '#0f2338'
+  ctx.fillRect(0, 0, 256, 256)
+  if (!weathered) {
+    ctx.fillStyle = '#1b4978'
+    ctx.fillRect(0, 0, 256, 42)
+    ctx.fillStyle = '#ffffff'
+    ctx.font = '700 18px "PingFang SC", sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('深圳地铁 · 自助购票', 128, 27)
+
+    // Route grid buttons
+    const cols = ['#d96b27', '#e95d88', '#7b265c', '#f2c94c', '#2b9348', '#0096c7']
+    for (let i = 0; i < 6; i++) {
+      const bx = 20 + (i % 3) * 76
+      const by = 64 + Math.floor(i / 3) * 62
+      ctx.fillStyle = cols[i]
+      ctx.beginPath()
+      ctx.roundRect(bx, by, 64, 46, 8)
+      ctx.fill()
+      ctx.fillStyle = i === 3 ? '#111' : '#fff'
+      ctx.font = '700 15px "Inter", sans-serif'
+      ctx.fillText(['2', '10', '11', '14', '1', '5'][i] + '号线', bx + 32, by + 28)
+    }
+
+    // QR Pay prompt bar
+    ctx.fillStyle = '#143250'
+    ctx.fillRect(20, 196, 216, 40)
+    ctx.fillStyle = '#5ef2a0'
+    ctx.font = '600 14px "PingFang SC", sans-serif'
+    ctx.fillText('请点击线路或扫码购票', 128, 221)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+/**
+ * Illuminated glass-front drink & snack vending cabinet texture.
+ */
+export function createVendingTexture(weathered = false): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 512)
+  ctx.fillStyle = weathered ? '#1b1f1c' : '#e8edf2'
+  ctx.fillRect(0, 0, 256, 512)
+
+  // 5 illuminated shelves of colorful bottles/cans
+  const bottleColors = ['#e63946', '#2a9d8f', '#f4a261', '#457b9d', '#e9c46a', '#8ac926']
+  for (let row = 0; row < 5; row++) {
+    const sy = 36 + row * 82
+    ctx.fillStyle = weathered ? '#282c28' : '#ffffff'
+    ctx.fillRect(16, sy, 224, 66)
+    ctx.fillStyle = weathered ? '#383d38' : '#b8c4d0'
+    ctx.fillRect(16, sy + 64, 224, 6)
+
+    for (let col = 0; col < 6; col++) {
+      const bx = 26 + col * 35
+      ctx.fillStyle = weathered ? '#484d46' : bottleColors[(row * 3 + col) % bottleColors.length]
+      ctx.beginPath()
+      ctx.roundRect(bx, sy + 14, 22, 46, 5)
+      ctx.fill()
+      ctx.fillStyle = 'rgba(255,255,255,0.4)'
+      ctx.fillRect(bx + 4, sy + 20, 5, 30)
+    }
+  }
+  // Pickup bin at bottom
+  ctx.fillStyle = '#14181c'
+  ctx.fillRect(24, 446, 208, 44)
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+/**
+ * Shenzhen Metro Network Map Wall (深圳地铁线网图).
+ */
+export function createMetroMapTexture(weathered = false): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(1024, 512)
+  ctx.fillStyle = weathered ? '#1e221e' : '#f4f6f8'
+  ctx.fillRect(0, 0, 1024, 512)
+
+  // Header
+  ctx.fillStyle = weathered ? '#2c322c' : '#141e28'
+  ctx.fillRect(0, 0, 1024, 64)
+  ctx.fillStyle = weathered ? '#8e948a' : '#ffffff'
+  ctx.font = '700 28px "PingFang SC", sans-serif'
+  ctx.textAlign = 'left'
+  ctx.fillText('深圳地铁运营线路图  SHENZHEN METRO NETWORK MAP', 32, 42)
+
+  if (!weathered) {
+    // Stylized schematic metro lines intersecting at Gangxia North (center)
+    const lines: { color: string; pts: [number, number][] }[] = [
+      { color: '#2b9348', pts: [[80, 380], [340, 380], [512, 340], [760, 340], [940, 290]] }, // Line 1
+      { color: '#d96b27', pts: [[90, 300], [320, 260], [512, 260], [760, 260], [940, 220]] }, // Line 2/8
+      { color: '#e95d88', pts: [[420, 470], [470, 360], [512, 260], [560, 160], [640, 90]] }, // Line 10
+      { color: '#7b265c', pts: [[70, 180], [260, 220], [512, 260], [680, 290]] }, // Line 11
+      { color: '#f2c94c', pts: [[512, 260], [650, 210], [820, 140], [950, 110]] }, // Line 14
+    ]
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    for (const l of lines) {
+      ctx.strokeStyle = l.color
+      ctx.lineWidth = 10
+      ctx.beginPath()
+      l.pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)))
+      ctx.stroke()
+    }
+    // Highlight Gangxia North hub
+    ctx.beginPath()
+    ctx.arc(512, 260, 18, 0, Math.PI * 2)
+    ctx.fillStyle = '#ffffff'
+    ctx.fill()
+    ctx.lineWidth = 5
+    ctx.strokeStyle = '#e63946'
+    ctx.stroke()
+
+    ctx.fillStyle = '#141e28'
+    ctx.font = '700 22px "PingFang SC", sans-serif'
+    ctx.fillText('您在这里：岗厦北站', 538, 246)
+  }
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+/**
+ * Commercial shopfront fascia sign texture for City Hub West & East corridors.
+ */
+export function createShopSignTexture(
+  name: string,
+  sub: string,
+  bgHex: string,
+  accentHex: string,
+  weathered = false
+): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 128)
+  ctx.fillStyle = weathered ? '#202420' : bgHex
+  ctx.fillRect(0, 0, 512, 128)
+  ctx.fillStyle = weathered ? '#484c44' : accentHex
+  ctx.fillRect(0, 0, 14, 128)
+
+  ctx.textAlign = 'center'
+  ctx.fillStyle = weathered ? '#8a9086' : '#ffffff'
+  ctx.font = '700 38px "PingFang SC", sans-serif'
+  ctx.fillText(name, 260, 56)
+
+  ctx.fillStyle = weathered ? '#60665e' : accentHex
+  ctx.font = '500 18px "Inter", sans-serif'
+  ctx.fillText(sub, 260, 94)
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+/**
+ * Illuminated wall advertising lightbox (地铁灯箱广告牌).
+ */
+export function createBillboardTexture(
+  headline: string,
+  subline: string,
+  c1: string,
+  c2: string,
+  weathered = false
+): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 256)
+  const g = ctx.createLinearGradient(0, 0, 512, 256)
+  g.addColorStop(0, weathered ? '#222622' : c1)
+  g.addColorStop(1, weathered ? '#181c18' : c2)
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 512, 256)
+
+  // Geometric graphic motif
+  ctx.fillStyle = weathered ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.14)'
+  ctx.beginPath()
+  ctx.arc(415, 128, 110, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(415, 128, 62, 0, Math.PI * 2)
+  ctx.strokeStyle = weathered ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.28)'
+  ctx.lineWidth = 4
+  ctx.stroke()
+
+  ctx.textAlign = 'left'
+  ctx.fillStyle = weathered ? '#8e948a' : '#ffffff'
+  ctx.font = '700 34px "PingFang SC", "Microsoft YaHei", sans-serif'
+  ctx.fillText(headline, 34, 116)
+
+  ctx.fillStyle = weathered ? '#656b62' : 'rgba(255,255,255,0.85)'
+  ctx.font = '500 18px "Inter", "PingFang SC", sans-serif'
+  ctx.fillText(subline, 34, 158)
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+/**
+ * Suspended / wall-mounted directional wayfinding sign (地铁导向指示牌).
+ */
+export function createDirectionalSignTexture(
+  title: string,
+  sub: string,
+  badges: string[],
+  weathered = false
+): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(768, 160)
+  ctx.fillStyle = weathered ? '#1f2420' : '#121a22'
+  ctx.fillRect(0, 0, 768, 160)
+
+  ctx.fillStyle = weathered ? '#55584a' : '#f2c94c'
+  ctx.fillRect(0, 0, 768, 6)
+
+  const badgeColors: Record<string, { bg: string; fg: string }> = {
+    '1': { bg: '#2b9348', fg: '#fff' },
+    '2': { bg: '#d96b27', fg: '#fff' },
+    '10': { bg: '#e95d88', fg: '#fff' },
+    '11': { bg: '#7b265c', fg: '#fff' },
+    '14': { bg: '#f2c94c', fg: '#151515' },
+  }
+
+  let bx = 28
+  for (const b of badges) {
+    const col = badgeColors[b] || { bg: '#3b82f6', fg: '#fff' }
+    ctx.fillStyle = weathered ? '#3a3f3a' : col.bg
+    ctx.beginPath()
+    ctx.roundRect(bx, 48, 56, 56, 10)
+    ctx.fill()
+    ctx.fillStyle = weathered ? '#8e948a' : col.fg
+    ctx.font = '700 28px "Inter", sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(b, bx + 28, 77)
+    bx += 68
+  }
+
+  ctx.textAlign = 'left'
+  ctx.fillStyle = weathered ? '#9ca298' : '#ffffff'
+  ctx.font = '700 34px "PingFang SC", "Microsoft YaHei", sans-serif'
+  ctx.fillText(title, bx + 12, 66)
+
+  ctx.fillStyle = weathered ? '#6f756b' : '#9fb3c8'
+  ctx.font = '500 20px "Inter", sans-serif'
+  ctx.fillText(sub, bx + 12, 114)
 
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace

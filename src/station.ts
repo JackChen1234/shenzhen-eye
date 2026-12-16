@@ -17,12 +17,25 @@ import {
   WEST_RAMP,
 } from './geometry'
 import {
+  createElevatorShaft,
+  createFareGateRow,
+  createMetroBench,
+  createSecurityCheckpoint,
+  createTicketMachineBank,
+  createVendingMachine,
+  type SharedPropMats,
+} from './props'
+import {
+  createBillboardTexture,
+  createDirectionalSignTexture,
+  createMetroMapTexture,
   createPSDHeaderTexture,
   createPlatformBoardTexture,
   createServiceSignTexture,
+  createShopSignTexture,
   createStationSignTexture,
-  createSteelTexture,
   createTerrazzoTextures,
+  createWallTileTextures,
 } from './textures'
 
 /**
@@ -47,12 +60,14 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     envMapIntensity: is2126 ? 0.45 : 0.95,
   })
 
-  const steelTex = createSteelTexture(is2126)
+  const wallTiles = createWallTileTextures(is2126)
   const wallMat = new THREE.MeshStandardMaterial({
-    map: steelTex,
+    map: wallTiles.map,
+    normalMap: wallTiles.normalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
     color: is2126 ? 0x6f736a : 0xf2f4f6,
-    roughness: is2126 ? 0.82 : 0.32,
-    metalness: 0.18,
+    roughness: is2126 ? 0.82 : 0.24,
+    metalness: 0.14,
   })
 
   const darkMetalMat = new THREE.MeshStandardMaterial({
@@ -121,9 +136,11 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
 
   // Outer Atrium Quadrant Perimeter Walls (leaving 4 wide openings for N/S/E/W concourse wings)
   const outerWallMat = new THREE.MeshStandardMaterial({
-    map: steelTex,
-    color: is2126 ? 0x585e56 : 0xe3e7ec,
-    roughness: is2126 ? 0.85 : 0.4,
+    map: wallTiles.map,
+    normalMap: wallTiles.normalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    color: is2126 ? 0x585e56 : 0xe8ecf0,
+    roughness: is2126 ? 0.85 : 0.28,
     metalness: 0.14,
     side: THREE.BackSide,
   })
@@ -183,8 +200,19 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     group.add(mezzLed)
   }
 
+  const propMats: SharedPropMats = {
+    steel: new THREE.MeshStandardMaterial({
+      color: is2126 ? 0x5b5f57 : 0xc6cfd8,
+      roughness: is2126 ? 0.85 : 0.25,
+      metalness: is2126 ? 0.35 : 0.78,
+    }),
+    darkMetal: darkMetalMat,
+    glass: glassMat,
+    weathered: is2126,
+  }
+
   // =========================================================================
-  // 1B. EXTENDING CONCOURSE WINGS (City Hub West/East, North Exits, South Corridor)
+  // 1B. EXTENDING CONCOURSE WINGS (Full Interior Scenes for W/E/N/S)
   // =========================================================================
   const wingCeilMat = new THREE.MeshStandardMaterial({
     color: is2126 ? 0x52564e : 0xd6dbe0,
@@ -194,7 +222,7 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   const shopGlowMat = new THREE.MeshStandardMaterial({
     color: is2126 ? 0x1a1e1a : 0xfff3dc,
     emissive: is2126 ? 0x050705 : 0xffe4b5,
-    emissiveIntensity: is2126 ? 0.06 : 0.55,
+    emissiveIntensity: is2126 ? 0.06 : 0.42,
     roughness: 0.2,
   })
 
@@ -206,7 +234,7 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     halfWidth: number,
     title: string,
     sub: string,
-    hasShops: boolean
+    hasSecondarySkylight = false
   ) => {
     const len = endDist - startDist
     const mid = dir * (startDist + len / 2)
@@ -229,6 +257,29 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     wCeil.position.set(axis === 'x' ? mid : 0, 5.95, axis === 'z' ? mid : 0)
     wing.add(wCeil)
 
+    // Secondary circular skylight oculus in East Wing (like Gangxia North's 26 secondary lightwells)
+    if (hasSecondarySkylight && !is2126) {
+      const skX = dir * 39
+      const skRing = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.16, 10, 48), wallMat)
+      skRing.rotation.x = Math.PI / 2
+      skRing.position.set(skX, 5.75, 0)
+      wing.add(skRing)
+
+      const skDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(2.7, 36),
+        new THREE.MeshBasicMaterial({ color: 0xdff2ff })
+      )
+      skDisc.rotation.x = Math.PI / 2
+      skDisc.position.set(skX, 5.78, 0)
+      wing.add(skDisc)
+
+      const skLight = new THREE.SpotLight(0xfff5e4, 45, 22, 0.65, 0.4, 1.2)
+      skLight.position.set(skX, 5.6, 0)
+      skLight.target.position.set(skX, 0, 0)
+      wing.add(skLight)
+      wing.add(skLight.target)
+    }
+
     // Continuous architectural ceiling louver baffles + linear LED strips
     for (let d = startDist + 2; d < endDist; d += 2.2) {
       const baffle = new THREE.Mesh(
@@ -249,7 +300,7 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
       }
     }
 
-    // Side walls & illuminated City Hub commercial shopfronts
+    // Side walls
     for (const s of [-1, 1]) {
       const sideWall = new THREE.Mesh(
         new THREE.BoxGeometry(axis === 'x' ? len : 0.4, 5.8, axis === 'z' ? len : 0.4),
@@ -261,21 +312,6 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
         axis === 'z' ? mid : s * (halfWidth + 0.2)
       )
       wing.add(sideWall)
-
-      if (hasShops) {
-        for (let d = startDist + 4; d < endDist - 4; d += 7.5) {
-          const shop = new THREE.Mesh(
-            new THREE.BoxGeometry(axis === 'x' ? 5.2 : 0.12, 3.2, axis === 'z' ? 5.2 : 0.12),
-            shopGlowMat
-          )
-          shop.position.set(
-            axis === 'x' ? dir * d : s * (halfWidth - 0.04),
-            1.65,
-            axis === 'z' ? dir * d : s * (halfWidth - 0.04)
-          )
-          wing.add(shop)
-        }
-      }
     }
 
     // End wall + backlit directional portal sign
@@ -298,7 +334,7 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     )
     portalSign.position.set(
       axis === 'x' ? dir * (endDist - 0.1) : 0,
-      3.5,
+      3.8,
       axis === 'z' ? dir * (endDist - 0.1) : 0
     )
     if (axis === 'x') portalSign.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2
@@ -306,53 +342,218 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     wing.add(portalSign)
 
     // Warm wing illumination
-    const wingLight = new THREE.PointLight(is2126 ? 0x7ea084 : 0xfff0d8, is2126 ? 10 : 24, 28, 1.5)
+    const wingLight = new THREE.PointLight(is2126 ? 0x7ea084 : 0xfff0d8, is2126 ? 10 : 22, 32, 1.4)
     wingLight.position.set(axis === 'x' ? dir * (startDist + len * 0.55) : 0, 4.4, axis === 'z' ? dir * (startDist + len * 0.55) : 0)
     wing.add(wingLight)
 
     group.add(wing)
   }
 
-  buildWing('x', -1, 24.5, 54, 9.4, '深圳之眼西区 · 商业街', 'CITY HUB WEST · EXITS 2-6 · LINES 11/14', true)
+  buildWing('x', -1, 24.5, 54, 9.4, '深圳之眼西区 · 商业街', 'CITY HUB WEST · EXITS 2-6 · LINES 11/14', false)
   buildWing('x', 1, 24.5, 54, 9.4, '2号线 / 10号线换乘 · 东区', 'LINES 2/8 & 10 TRANSFER · EXITS 13-19', true)
   buildWing('z', -1, 24.5, 46, 8.4, '北大厅 · 13-16号出入口', 'NORTH CONCOURSE · SHENNAN BLVD', false)
   buildWing('z', 1, 24.5, 46, 8.4, '南连廊 · 通往岗厦站', 'SOUTH CORRIDOR · EXITS 8-11 · LINE 1', false)
 
-  // Fare gate arrays (自动检票闸机) positioned at the West & East concourse wing entrances
-  const gateBodyMat = new THREE.MeshStandardMaterial({
-    color: is2126 ? 0x454942 : 0xd0d6dc,
-    roughness: is2126 ? 0.85 : 0.28,
-    metalness: 0.65,
-  })
-  const gateTopMat = new THREE.MeshStandardMaterial({
-    color: is2126 ? 0x1c201c : 0x161c24,
-    roughness: 0.25,
-    metalness: 0.3,
-  })
+  // --- WEST WING INTERIOR: City Hub Commercial Shopfronts + Cafe Seating ---
+  const westShops: { x: number; z: number; name: string; sub: string; bg: string; accent: string }[] = [
+    { x: -34, z: -9.3, name: '奈雪的茶 NAYUKI', sub: 'TEA & BAKERY · CITY HUB', bg: '#1b3b2b', accent: '#90be6d' },
+    { x: -44, z: -9.3, name: '7-ELEVEn 便利店', sub: '24H CONVENIENCE STORE', bg: '#1d2d44', accent: '#f77f00' },
+    { x: -34, z: 9.3, name: 'STARBUCKS COFFEE', sub: 'RESERVE · GANGXIA NORTH', bg: '#153224', accent: '#52b788' },
+    { x: -44, z: 9.3, name: '深圳通 · 文创馆', sub: 'SHENZHEN TRANSIT GALLERY', bg: '#14213d', accent: '#fca311' },
+  ]
+  for (const s of westShops) {
+    const faceSign = s.z < 0 ? 1 : -1
+    const windowBox = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.0, 0.14), shopGlowMat)
+    windowBox.position.set(s.x, 1.5, s.z)
+    group.add(windowBox)
+
+    const sTex = createShopSignTexture(s.name, s.sub, s.bg, s.accent, is2126)
+    const signBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.2, 1.1),
+      new THREE.MeshStandardMaterial({
+        map: sTex,
+        emissive: is2126 ? 0x060806 : 0xffffff,
+        emissiveMap: sTex,
+        emissiveIntensity: is2126 ? 0.06 : 0.65,
+      })
+    )
+    signBoard.position.set(s.x, 3.65, s.z + faceSign * 0.12)
+    if (faceSign < 0) signBoard.rotation.y = Math.PI
+    group.add(signBoard)
+
+    // Cafe table & stools outside shopfront
+    const tbl = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 16), propMats.steel)
+    tbl.position.set(s.x, 0.74, s.z + faceSign * 1.8)
+    group.add(tbl)
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.18, 0.72, 12), propMats.darkMetal)
+    ped.position.set(s.x, 0.36, s.z + faceSign * 1.8)
+    group.add(ped)
+  }
+
+  // --- EAST WING INTERIOR: Line 2/10 Transfer Kiosks & Retail ---
+  const eastKiosk = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.4, 2.2), propMats.steel)
+  eastKiosk.position.set(44, 1.2, -5.8)
+  eastKiosk.castShadow = true
+  group.add(eastKiosk)
+  const eastSignTex = createShopSignTexture('2/10号线换乘问询', 'TRANSFER INFO · EXITS 13-19', '#162432', '#f2c94c', is2126)
+  const eastSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.8, 0.9),
+    new THREE.MeshStandardMaterial({
+      map: eastSignTex,
+      emissive: is2126 ? 0x050605 : 0xffffff,
+      emissiveMap: eastSignTex,
+      emissiveIntensity: is2126 ? 0.06 : 0.6,
+    })
+  )
+  eastSign.position.set(44, 2.85, -4.65)
+  group.add(eastSign)
+
+  // --- NORTH WING INTERIOR: Giant Shenzhen Metro Network Map + Glass Accessible Elevator ---
+  const mapTex = createMetroMapTexture(is2126)
+  const mapBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 3.1, 6.2),
+    [
+      propMats.darkMetal,
+      new THREE.MeshStandardMaterial({
+        map: mapTex,
+        emissive: is2126 ? 0x050605 : 0xffffff,
+        emissiveMap: mapTex,
+        emissiveIntensity: is2126 ? 0.05 : 0.42,
+      }),
+      propMats.darkMetal,
+      propMats.darkMetal,
+      propMats.darkMetal,
+      propMats.darkMetal,
+    ]
+  )
+  mapBoard.position.set(8.2, 2.1, -34)
+  group.add(mapBoard)
+
+  const elevator = createElevatorShaft(5.8, propMats)
+  elevator.position.set(-5.8, 0, -35)
+  group.add(elevator)
+
+  // --- SOUTH WING INTERIOR: City Cultural Lightboxes & Seating ---
+  for (const sz of [31, 38]) {
+    for (const sx of [-8.25, 8.25]) {
+      const lightbox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.5, 4.4), shopGlowMat)
+      lightbox.position.set(sx, 2.0, sz)
+      group.add(lightbox)
+    }
+    const sBench = createMetroBench(propMats)
+    sBench.position.set(0, 0, sz)
+    sBench.rotation.y = Math.PI / 2
+    group.add(sBench)
+  }
+
+  // --- REALISTIC WING-FLAP FARE GATES & SECURITY CHECKPOINTS (West & East Thresholds) ---
   for (const side of [-1, 1]) {
-    const gx = side * 26.5
-    for (let i = -3; i <= 3; i++) {
-      const gz = i * 1.18
-      const gate = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.96, 0.24), gateBodyMat)
-      gate.position.set(gx, 0.48, gz)
-      gate.castShadow = true
-      gate.receiveShadow = true
-      group.add(gate)
+    // Wing-flap fare gate row (7 units = 6 passage lanes)
+    const gates = createFareGateRow(7, 1.32, propMats)
+    gates.position.set(side * 25.5, 0, 0)
+    group.add(gates)
 
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.05, 0.25), gateTopMat)
-      cap.position.set(gx, 0.98, gz)
-      group.add(cap)
+    // Security Checkpoint (X-ray baggage scanner + walk-through metal detector) outside the gates
+    const sec = createSecurityCheckpoint(propMats)
+    sec.position.set(side * 29.2, 0, side > 0 ? 3.2 : -3.2)
+    if (side < 0) sec.rotation.y = Math.PI
+    group.add(sec)
+  }
 
-      if (!is2126) {
-        const indicator = new THREE.Mesh(
-          new THREE.BoxGeometry(0.18, 0.04, 0.14),
-          new THREE.MeshBasicMaterial({ color: 0x4ef09c })
-        )
-        indicator.position.set(gx - side * 0.52, 1.01, gz)
-        group.add(indicator)
-      }
+  // --- ILLUMINATED ADVERTISING BILLBOARDS (地铁灯箱广告牌) ---
+  const addBillboard = (
+    x: number,
+    y: number,
+    z: number,
+    rotY: number,
+    headline: string,
+    subline: string,
+    c1: string,
+    c2: string
+  ) => {
+    const tex = createBillboardTexture(headline, subline, c1, c2, is2126)
+    const adMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissive: is2126 ? 0x060806 : 0xffffff,
+      emissiveMap: tex,
+      emissiveIntensity: is2126 ? 0.06 : 0.58,
+      roughness: 0.2,
+    })
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.95, 0.14), [
+      darkMetalMat,
+      darkMetalMat,
+      darkMetalMat,
+      darkMetalMat,
+      adMat,
+      adMat,
+    ])
+    frame.position.set(x, y, z)
+    frame.rotation.y = rotY
+    group.add(frame)
+  }
+
+  // North & South wing wall billboards
+  addBillboard(-8.15, 2.2, -31, Math.PI / 2, '2026 深圳设计周', 'SHENZHEN DESIGN WEEK · FUTIAN', '#142850', '#27496d')
+  addBillboard(-8.15, 2.2, -39, Math.PI / 2, '大湾区 · 轨道上的都市', 'GREATER BAY AREA METRO', '#1b4332', '#2d6a4f')
+  addBillboard(8.15, 2.2, 31, -Math.PI / 2, '深圳之眼 · 城市客厅', 'EYE OF SHENZHEN · CITY HUB', '#3c096c', '#7b2cbf')
+  addBillboard(-8.15, 2.2, 38, Math.PI / 2, '平安金融中心 · 云端观景', 'PING AN FINANCE CENTRE 116F', '#003049', '#0077b6')
+
+  // East wing wall billboards
+  addBillboard(35, 2.2, 9.15, Math.PI, '14号线 GoA4 全自动运行', '55 MIN TO SHATIAN · WIRELESS CHARGING', '#9e2a2b', '#e09f3e')
+  addBillboard(44, 2.2, 9.15, Math.PI, '11号线 机场快线', '30 MIN EXPRESS TO BAOAN AIRPORT', '#4a154b', '#8c2d6b')
+
+  // B2F platform outer wall billboards
+  addBillboard(-12.9, B2F_Y + 2.1, -8, Math.PI / 2, '深圳地铁 · 岗厦北枢纽', 'GANGXIA NORTH SUPER HUB', '#0f4c5c', '#1b7f79')
+  addBillboard(-12.9, B2F_Y + 2.1, 8, Math.PI / 2, '卓悦中心 ONE AVENUE', 'EXIT 4 · 5 MIN WALK', '#3d348b', '#7678ed')
+  addBillboard(12.9, B2F_Y + 2.1, -8, -Math.PI / 2, '深圳之眼购物中心', '62,000 SQM CITY HUB', '#6a040f', '#d00000')
+  addBillboard(12.9, B2F_Y + 2.1, 8, -Math.PI / 2, '市民中心公园 · 夜景', 'CIVIC CENTER · 1 STOP LINE 2', '#184e77', '#1e6091')
+
+  // --- SUSPENDED DIRECTIONAL WAYFINDING SIGNS (地铁导向指示牌) ---
+  const addDirSign = (
+    x: number,
+    y: number,
+    z: number,
+    rotY: number,
+    title: string,
+    sub: string,
+    badges: string[]
+  ) => {
+    const tex = createDirectionalSignTexture(title, sub, badges, is2126)
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissive: is2126 ? 0x060806 : 0xffffff,
+      emissiveMap: tex,
+      emissiveIntensity: is2126 ? 0.08 : 0.72,
+      roughness: 0.25,
+    })
+    const box = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.96, 0.16), [
+      darkMetalMat,
+      darkMetalMat,
+      darkMetalMat,
+      darkMetalMat,
+      mat,
+      mat,
+    ])
+    box.position.set(x, y, z)
+    box.rotation.y = rotY
+    group.add(box)
+
+    for (const rx of [-1.8, 1.8]) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.8, 6), darkMetalMat)
+      rod.position.set(x + Math.cos(rotY) * rx, y + 1.35, z - Math.sin(rotY) * rx)
+      group.add(rod)
     }
   }
+
+  // Wing entrance wayfinding signs
+  addDirSign(-22.5, 4.3, 0, Math.PI / 2, '← 西区商业街 · 2-6号出口', 'CITY HUB WEST · EXITS 2-6', ['11', '14'])
+  addDirSign(22.5, 4.3, 0, -Math.PI / 2, '2号线 / 10号线换乘 · 东区 →', 'LINES 2/8 & 10 · EXITS 13-19', ['2', '10'])
+  addDirSign(0, 4.3, -23.5, 0, '↑ 北大厅 · 13-16号出口 / 直梯', 'NORTH CONCOURSE · ELEVATOR · WC', ['2', '10', '11', '14'])
+  addDirSign(0, 4.3, 23.5, Math.PI, '↓ 南连廊 · 通往岗厦站 (1号线)', 'SOUTH CORRIDOR · EXITS 8-11', ['1', '10'])
+
+  // Stairwell / Escalator descent signs (B1F -> B2F)
+  addDirSign(-10.0, 3.4, -12.2, 0, '↓ B2F 站台 · 14号线 往沙田', 'PLATFORM B2F · LINE 14', ['14'])
+  addDirSign(10.0, 3.4, 12.2, Math.PI, '↓ B2F 站台 · 11号线 往机场北', 'PLATFORM B2F · LINE 11', ['11'])
 
   // Lightwell Glass Balustrades around the central cutout (X = ±LIGHTWELL_HALF_X, Z = ±LIGHTWELL_HALF_Z)
   const balH = 1.18
@@ -485,25 +686,17 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     group.add(post)
   }
 
-  // Self-service Ticket Vending Machines (自动售票机) & City Hub Portal Frames
-  const tvmScreenMat = new THREE.MeshBasicMaterial({
-    color: is2126 ? 0x161a16 : 0x5bc0f8,
-  })
+  // Detailed Self-Service Ticket Machine Banks (自动售票机) & Drink Vending Cabinets (自动售卖柜)
   for (const side of [-1, 1]) {
-    // Bank of 4 ticket machines near the fare gates
-    for (let k = 0; k < 4; k++) {
-      const tx = side * 22.8
-      const tz = -2.2 + k * 1.35
-      const tvm = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.85, 0.95), darkMetalMat)
-      tvm.position.set(tx, 0.925, tz)
-      tvm.castShadow = true
-      group.add(tvm)
+    const tvmBank = createTicketMachineBank(4, propMats)
+    tvmBank.position.set(side * 22.8, 0, -5.8)
+    if (side < 0) tvmBank.rotation.y = Math.PI
+    group.add(tvmBank)
 
-      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.45), tvmScreenMat)
-      scr.position.set(tx - side * 0.38, 1.32, tz)
-      scr.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2
-      group.add(scr)
-    }
+    const vend = createVendingMachine(propMats)
+    vend.position.set(side * 22.8, 0, 6.2)
+    if (side < 0) vend.rotation.y = Math.PI
+    group.add(vend)
 
     // Recessed architectural circular ceiling downlights along the outer perimeter
     if (!is2126) {
@@ -522,22 +715,16 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
     }
   }
 
-  // Sculptural curved concourse benches
-  const benchMat = new THREE.MeshStandardMaterial({
-    color: is2126 ? 0x5c584e : 0xc9b89c,
-    roughness: is2126 ? 0.9 : 0.45,
-  })
+  // Sculpted slatted-wood & brushed-steel metro benches around the concourse
   for (const [bx, bz, ry] of [
     [-16.5, 8.5, 0.5],
     [16.5, 8.5, -0.5],
     [-16.5, -8.5, -0.5],
     [16.5, -8.5, 0.5],
   ] as [number, number, number][]) {
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.48, 0.85), benchMat)
-    bench.position.set(bx, 0.24, bz)
+    const bench = createMetroBench(propMats)
+    bench.position.set(bx, 0, bz)
     bench.rotation.y = ry
-    bench.castShadow = true
-    bench.receiveShadow = true
     group.add(bench)
   }
 
