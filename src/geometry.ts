@@ -9,6 +9,10 @@ export const SKYLIGHT_RADIUS = 4.5 // 9m diameter central skylight ("深圳之�
 export const DOME_BASE_Y = 6.0
 export const DOME_TOP_Y = 16.5
 
+// Near-noon sun (best light window 11:00–14:00): steep enough that the 9m oculus
+// projects a bright ellipse onto the B1F floor edge and down into the B2F glass tunnel.
+export const SUN_POS = { x: 6, y: 44, z: -8 }
+
 // B2F Glass Tunnel & Track geometry (runs along Z axis)
 export const TUNNEL_HALF_W = 5.4 // Glass walls sit at X = ±5.4m
 export const TRACK_14_X = -2.75 // West track: Line 14 (Yellow)
@@ -33,7 +37,7 @@ export const SPAWN = {
   y: B1F_Y,
   z: 16.5,
   yaw: 0, // Looking toward -Z (north, across lightwell & dome)
-  pitch: 0.22, // Slight upward tilt to frame the Fermat spiral dome & 9m skylight
+  pitch: 0.28, // Hero upward framing of the white Fermat-spiral vortex & 9m oculus
 }
 
 export interface FloorSample {

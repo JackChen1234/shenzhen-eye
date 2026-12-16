@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { Soundscape } from './audio'
 import { FirstPersonController } from './controls'
 import { buildFermatDome } from './dome'
@@ -20,7 +21,7 @@ async function init() {
 
   const sound = new Soundscape()
 
-  // Renderer setup (WebGL2 with ACES Filmic tone mapping for architectural light)
+  // Renderer setup (WebGL2 with ACES Filmic tone mapping + soft shadows + IBL)
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -30,10 +31,17 @@ async function init() {
   renderer.setPixelRatio(dpr)
   renderer.setSize(window.innerWidth, window.innerHeight)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.08
+  renderer.toneMappingExposure = 1.06
   renderer.outputColorSpace = THREE.SRGBColorSpace
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
 
-  const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.12, 220)
+  // Image-Based Lighting (IBL) for realistic granite, aluminum, and glass reflections
+  const pmrem = new THREE.PMREMGenerator(renderer)
+  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+  pmrem.dispose()
+
+  const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.12, 260)
 
   const ui = new StationUI({
     onInteract: () => sound.start(currentAge),
@@ -72,7 +80,9 @@ async function init() {
 
   const scene2026 = new THREE.Scene()
   scene2026.background = new THREE.Color(0x9bc4e6)
-  scene2026.fog = new THREE.FogExp2(0xdce6f0, 0.0085)
+  scene2026.fog = new THREE.FogExp2(0xeaf0f5, 0.0042)
+  scene2026.environment = envTex
+  scene2026.environmentIntensity = 0.65
 
   const dome2026 = buildFermatDome('2026')
   scene2026.add(dome2026.group)
@@ -83,7 +93,9 @@ async function init() {
 
   const scene2126 = new THREE.Scene()
   scene2126.background = new THREE.Color(0x7ca296)
-  scene2126.fog = new THREE.FogExp2(0x88a496, 0.0145)
+  scene2126.fog = new THREE.FogExp2(0x88a496, 0.0135)
+  scene2126.environment = envTex
+  scene2126.environmentIntensity = 0.35
 
   const dome2126 = buildFermatDome('2126')
   scene2126.add(dome2126.group)

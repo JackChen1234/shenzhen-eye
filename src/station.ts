@@ -10,6 +10,7 @@ import {
   LIGHTWELL_HALF_X,
   LIGHTWELL_HALF_Z,
   RAMP_WIDTH,
+  SUN_POS,
   TRACK_11_X,
   TRACK_14_X,
   TUNNEL_HALF_W,
@@ -37,30 +38,31 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   const floorMat = new THREE.MeshStandardMaterial({
     map: terrazzo.map,
     roughnessMap: terrazzo.roughnessMap,
-    roughness: is2126 ? 0.85 : 0.34,
-    metalness: 0.08,
+    roughness: is2126 ? 0.85 : 0.2,
+    metalness: is2126 ? 0.05 : 0.14,
+    envMapIntensity: is2126 ? 0.45 : 0.9,
   })
 
   const steelTex = createSteelTexture(is2126)
   const wallMat = new THREE.MeshStandardMaterial({
     map: steelTex,
-    color: is2126 ? 0x6f736a : 0xe4e8ec,
-    roughness: is2126 ? 0.82 : 0.38,
-    metalness: 0.25,
+    color: is2126 ? 0x6f736a : 0xf2f4f6,
+    roughness: is2126 ? 0.82 : 0.32,
+    metalness: 0.18,
   })
 
   const darkMetalMat = new THREE.MeshStandardMaterial({
-    color: is2126 ? 0x2c302c : 0x262f3a,
-    roughness: is2126 ? 0.8 : 0.35,
-    metalness: 0.65,
+    color: is2126 ? 0x2c302c : 0x242c36,
+    roughness: is2126 ? 0.8 : 0.3,
+    metalness: 0.68,
   })
 
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: is2126 ? 0x7c968c : 0xcce8f8,
-    roughness: is2126 ? 0.42 : 0.08,
-    metalness: 0.05,
+    color: is2126 ? 0x7c968c : 0xd6eefc,
+    roughness: is2126 ? 0.42 : 0.06,
+    metalness: 0.04,
     transparent: true,
-    opacity: is2126 ? 0.36 : 0.26,
+    opacity: is2126 ? 0.36 : 0.24,
     side: THREE.DoubleSide,
     depthWrite: false,
   })
@@ -83,10 +85,10 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   const b1fGeo = new THREE.ExtrudeGeometry(concourseShape, {
     depth: 0.45,
     bevelEnabled: false,
-    curveSegments: 48,
+    curveSegments: 64,
   })
   b1fGeo.rotateX(-Math.PI / 2)
-  // Scale UV so terrazzo tiles look natural (~1.5m slabs)
+  // Scale UV so granite tiles look natural (~1.5m slabs)
   const uv = b1fGeo.attributes.uv
   for (let i = 0; i < uv.count; i++) {
     uv.setXY(i, uv.getX(i) * 0.028, uv.getY(i) * 0.028)
@@ -96,29 +98,95 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   b1fFloor.receiveShadow = true
   group.add(b1fFloor)
 
-  // Outer Atrium Cylindrical Perimeter Wall + Luminous Cove Band
+  // Outer Atrium Cylindrical Perimeter Wall (white enamel panels)
   const outerWall = new THREE.Mesh(
-    new THREE.CylinderGeometry(ATRIUM_RADIUS + 0.5, ATRIUM_RADIUS + 0.5, DOME_BASE_Y + 0.6, 48, 1, true),
+    new THREE.CylinderGeometry(ATRIUM_RADIUS + 0.6, ATRIUM_RADIUS + 0.6, DOME_BASE_Y + 0.6, 64, 1, true),
     new THREE.MeshStandardMaterial({
       map: steelTex,
-      color: is2126 ? 0x585e56 : 0xdbe0e6,
-      roughness: is2126 ? 0.85 : 0.42,
-      metalness: 0.18,
+      color: is2126 ? 0x585e56 : 0xebeff3,
+      roughness: is2126 ? 0.85 : 0.36,
+      metalness: 0.14,
       side: THREE.BackSide,
     })
   )
   outerWall.position.y = (DOME_BASE_Y + 0.6) / 2
+  outerWall.receiveShadow = true
   group.add(outerWall)
 
-  // Perimeter glowing architectural cove strip (2026)
+  // Real Gangxia North Mezzanine Street-Crossing Gallery Ring (at Y = 3.35m)
+  const mezzRadius = ATRIUM_RADIUS - 0.55
+  const mezzFascia = new THREE.Mesh(
+    new THREE.CylinderGeometry(mezzRadius, mezzRadius, 0.42, 64, 1, true),
+    wallMat
+  )
+  mezzFascia.position.y = 3.35
+  group.add(mezzFascia)
+
+  const mezzGlass = new THREE.Mesh(
+    new THREE.CylinderGeometry(mezzRadius - 0.04, mezzRadius - 0.04, 1.05, 64, 1, true),
+    glassMat
+  )
+  mezzGlass.position.y = 4.08
+  group.add(mezzGlass)
+
+  const mezzRail = new THREE.Mesh(new THREE.TorusGeometry(mezzRadius - 0.04, 0.045, 8, 96), darkMetalMat)
+  mezzRail.rotation.x = Math.PI / 2
+  mezzRail.position.y = 4.62
+  group.add(mezzRail)
+
+  // Perimeter glowing architectural cove strips & warm downlight ring (2026)
   if (!is2126) {
     const coveStrip = new THREE.Mesh(
-      new THREE.TorusGeometry(ATRIUM_RADIUS + 0.1, 0.09, 8, 64),
-      new THREE.MeshBasicMaterial({ color: 0xfff0d4 })
+      new THREE.TorusGeometry(ATRIUM_RADIUS + 0.15, 0.08, 8, 96),
+      new THREE.MeshBasicMaterial({ color: 0xfff4e0 })
     )
     coveStrip.rotation.x = Math.PI / 2
-    coveStrip.position.y = DOME_BASE_Y - 0.25
+    coveStrip.position.y = DOME_BASE_Y - 0.22
     group.add(coveStrip)
+
+    const mezzLed = new THREE.Mesh(
+      new THREE.TorusGeometry(mezzRadius + 0.05, 0.05, 8, 96),
+      new THREE.MeshBasicMaterial({ color: 0xfff2d8 })
+    )
+    mezzLed.rotation.x = Math.PI / 2
+    mezzLed.position.y = 3.12
+    group.add(mezzLed)
+  }
+
+  // Fare gate arrays (自动检票闸机) on West & East concourse wings
+  const gateBodyMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x454942 : 0xd0d6dc,
+    roughness: is2126 ? 0.85 : 0.28,
+    metalness: 0.65,
+  })
+  const gateTopMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x1c201c : 0x161c24,
+    roughness: 0.25,
+    metalness: 0.3,
+  })
+  for (const side of [-1, 1]) {
+    const gx = side * 19.2
+    for (let i = -3; i <= 3; i++) {
+      const gz = i * 1.15
+      const gate = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.96, 0.24), gateBodyMat)
+      gate.position.set(gx, 0.48, gz)
+      gate.castShadow = true
+      gate.receiveShadow = true
+      group.add(gate)
+
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.05, 0.25), gateTopMat)
+      cap.position.set(gx, 0.98, gz)
+      group.add(cap)
+
+      if (!is2126) {
+        const indicator = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 0.04, 0.14),
+          new THREE.MeshBasicMaterial({ color: 0x4ef09c })
+        )
+        indicator.position.set(gx - side * 0.52, 1.01, gz)
+        group.add(indicator)
+      }
+    }
   }
 
   // Lightwell Glass Balustrades around the central cutout (X = ±LIGHTWELL_HALF_X, Z = ±LIGHTWELL_HALF_Z)
@@ -338,18 +406,47 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   centerGlass.position.set(0, B2F_Y + 1.8, 0)
   group.add(centerGlass)
 
-  // Overhead arched glass-tunnel ribs spanning across the tracks inside the lightwell
-  for (let z = -12; z <= 12; z += 4) {
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(TUNNEL_HALF_W * 2 + 0.4, 0.24, 0.24), wallMat)
-    rib.position.set(0, B2F_Y + tunnelH + 0.05, z)
-    group.add(rib)
-    if (!is2126) {
-      const ledBar = new THREE.Mesh(
-        new THREE.BoxGeometry(TUNNEL_HALF_W * 1.9, 0.06, 0.08),
-        new THREE.MeshBasicMaterial({ color: 0xfff2da })
+  // Arched glazed barrel vault over the platforms (seen from B1F through the lightwell)
+  const vaultRise = 1.9
+  const vaultGeo = new THREE.CylinderGeometry(TUNNEL_HALF_W, TUNNEL_HALF_W, tunnelLen, 40, 1, true, -Math.PI / 2, Math.PI)
+  vaultGeo.rotateX(-Math.PI / 2)
+  vaultGeo.scale(1, vaultRise / TUNNEL_HALF_W, 1)
+  const vault = new THREE.Mesh(vaultGeo, glassMat)
+  vault.position.set(0, B2F_Y + tunnelH, 0)
+  group.add(vault)
+
+  const archMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x55574f : 0xf2f3f4,
+    roughness: is2126 ? 0.8 : 0.3,
+    metalness: 0.4,
+  })
+  for (let z = -24; z <= 24; z += 2) {
+    if (is2126 && Math.abs(Math.sin(z * 12.9898) * 43758.5453) % 1 < 0.2) continue
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(TUNNEL_HALF_W, 0.07, 6, 40, Math.PI), archMat)
+    arch.scale.set(1, vaultRise / TUNNEL_HALF_W, 1)
+    arch.position.set(0, B2F_Y + tunnelH, z)
+    arch.castShadow = true
+    group.add(arch)
+  }
+  // Longitudinal purlins along the vault
+  for (const ang of [0.35, 0.8, 1.25, Math.PI / 2, Math.PI - 1.25, Math.PI - 0.8, Math.PI - 0.35]) {
+    const purlin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, tunnelLen), archMat)
+    purlin.position.set(
+      Math.cos(ang) * TUNNEL_HALF_W,
+      B2F_Y + tunnelH + Math.sin(ang) * vaultRise,
+      0
+    )
+    group.add(purlin)
+  }
+  if (!is2126) {
+    // Linear LED strips tucked under the crown
+    for (const sx of [-1.6, 1.6]) {
+      const led = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.04, tunnelLen),
+        new THREE.MeshBasicMaterial({ color: 0xfff6e8 })
       )
-      ledBar.position.set(0, B2F_Y + tunnelH - 0.09, z)
-      group.add(ledBar)
+      led.position.set(sx, B2F_Y + tunnelH + vaultRise * 0.92 - 0.08, 0)
+      group.add(led)
     }
   }
 
@@ -411,20 +508,33 @@ export function buildStation(era: '2026' | '2126'): THREE.Group {
   // 6. SCENE LIGHTING (Tailored for 2026 Bright Modern vs 2126 Moody Subtropical)
   // =========================================================================
   const hemi = new THREE.HemisphereLight(
-    is2126 ? 0x8eb89e : 0xcbe3ff,
-    is2126 ? 0x2f3b2c : 0x5c554c,
-    is2126 ? 0.95 : 1.15
+    is2126 ? 0x8eb89e : 0xf4f6ff,
+    is2126 ? 0x2f3b2c : 0x8a8478,
+    is2126 ? 0.75 : 0.55
   )
   group.add(hemi)
 
-  // Main Sunlight streaming through the 9m skylight
-  const sun = new THREE.DirectionalLight(is2126 ? 0xd9e8b5 : 0xffe4bd, is2126 ? 2.1 : 2.6)
-  sun.position.set(14, 34, -18)
+  // Midday sun: the opaque ceiling shadows everything except the 9m oculus,
+  // which projects the iconic bright ellipse of daylight onto the floor below.
+  const sun = new THREE.DirectionalLight(is2126 ? 0xe2efc0 : 0xfff1dc, is2126 ? 3.2 : 4.2)
+  sun.position.set(SUN_POS.x, SUN_POS.y, SUN_POS.z)
+  sun.target.position.set(0, 0, 0)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.camera.left = -30
+  sun.shadow.camera.right = 30
+  sun.shadow.camera.top = 30
+  sun.shadow.camera.bottom = -30
+  sun.shadow.camera.near = 5
+  sun.shadow.camera.far = 90
+  sun.shadow.bias = -0.0004
+  sun.shadow.normalBias = 0.03
   group.add(sun)
+  group.add(sun.target)
 
-  // Warm atrium bounce fill beneath the Fermat spiral dome
-  const atriumLight = new THREE.PointLight(is2126 ? 0x9ec494 : 0xfff0d6, is2126 ? 45 : 75, 45, 1.5)
-  atriumLight.position.set(0, 11.5, 0)
+  // Soft bounce from the white ceiling down into the concourse
+  const atriumLight = new THREE.PointLight(is2126 ? 0x9ec494 : 0xfff4e4, is2126 ? 35 : 55, 50, 1.4)
+  atriumLight.position.set(0, 7.5, 0)
   group.add(atriumLight)
 
   // B2F Glass Tunnel architectural illumination

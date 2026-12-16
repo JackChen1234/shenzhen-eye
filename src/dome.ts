@@ -1,17 +1,17 @@
 import * as THREE from 'three'
-import { ATRIUM_RADIUS, DOME_BASE_Y, DOME_TOP_Y, SKYLIGHT_RADIUS, seededRandom } from './geometry'
-import { createSkyTexture, createSteelTexture } from './textures'
+import { ATRIUM_RADIUS, DOME_BASE_Y, DOME_TOP_Y, SKYLIGHT_RADIUS, SUN_POS, seededRandom } from './geometry'
+import { createSkyTexture } from './textures'
 
 /**
- * Computes the height of the Gangxia North Fermat Spiral dome surface at radius `r`.
- * Rises gracefully from DOME_BASE_Y at the outer atrium ring (R = 25.5m)
- * up to DOME_TOP_Y at the 9m circular skylight oculus (R = 4.5m).
+ * Height of the "Shenzhen Eye" funnel ceiling at radius `r`.
+ * The real atrium (48m × 51.2m, column-free) reads as a white vortex: nearly flat
+ * near the perimeter, then sweeping steeply upward into the 9m circular oculus.
  */
 export function domeHeightAt(r: number): number {
   const t = Math.max(0, Math.min(1, (r - SKYLIGHT_RADIUS) / (ATRIUM_RADIUS - SKYLIGHT_RADIUS)))
-  // Smooth architectural double-curved profile (steep near outer ring, flat-crowned near oculus)
-  const arch = Math.cos(t * Math.PI * 0.5)
-  return DOME_BASE_Y + (DOME_TOP_Y - DOME_BASE_Y) * Math.pow(arch, 0.72)
+  // Concave funnel: steep near the oculus, flattening toward the perimeter.
+  const funnel = Math.pow(1 - t, 2.1)
+  return DOME_BASE_Y + (DOME_TOP_Y - DOME_BASE_Y) * funnel
 }
 
 export interface DomeBuildResult {
@@ -19,175 +19,270 @@ export interface DomeBuildResult {
   update: (elapsed: number) => void
 }
 
+/** Pushes one ribbon (top edge + bottom edge strip) into flat arrays. */
+function pushRibbon(
+  pos: number[],
+  idx: number[],
+  top: THREE.Vector3[],
+  depthAt: (i: number) => number
+) {
+  const base = pos.length / 3
+  for (let i = 0; i < top.length; i++) {
+    const p = top[i]
+    const d = depthAt(i)
+    pos.push(p.x, p.y, p.z, p.x, p.y - d, p.z)
+  }
+  for (let i = 0; i < top.length - 1; i++) {
+    const a = base + i * 2
+    idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
+  }
+}
+
 /**
- * Builds the iconic Fermat Spiral steel-and-glass dome ("深圳之眼") and 9m central skylight.
- * Uses twin opposing families of Fermat-like spiral ribs (r = c * sqrt(theta)) so the
- * diamond lattice converges organically around the 9-meter circular oculus.
+ * Builds the Gangxia North "Shenzhen Eye" ceiling:
+ * - Two opposing Fermat-spiral families of slender white aluminum louver fins
+ *   (the "tens of thousands of lines" converging into the eye), merged into one mesh.
+ * - An opaque white ceiling shell behind the fins, so daylight only enters via the oculus.
+ * - The 9m glazed oculus with radial mullions, a white light-well throat and LED halo.
+ * - Sculpted white trumpet columns at the atrium perimeter (the centre stays column-free).
+ * - Futian CBD towers visible when looking straight up through the oculus.
  */
 export function buildFermatDome(era: '2026' | '2126'): DomeBuildResult {
   const is2126 = era === '2126'
   const group = new THREE.Group()
   const rand = seededRandom(is2126 ? 42126 : 42026)
 
-  const steelTex = createSteelTexture(is2126)
-  const ribMat = new THREE.MeshStandardMaterial({
-    map: steelTex,
-    color: is2126 ? 0x8a877d : 0xf4f6f8,
-    roughness: is2126 ? 0.76 : 0.28,
-    metalness: is2126 ? 0.42 : 0.35,
-  })
-
-  const ringMat = new THREE.MeshStandardMaterial({
-    map: steelTex,
-    color: is2126 ? 0x6f6c64 : 0xe4e8ec,
-    roughness: is2126 ? 0.82 : 0.32,
-    metalness: is2126 ? 0.45 : 0.45,
-  })
-
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: is2126 ? 0x8ea39a : 0xdbf0ff,
-    roughness: is2126 ? 0.48 : 0.12,
-    metalness: 0.05,
-    transparent: true,
-    opacity: is2126 ? 0.28 : 0.22,
+  const finMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x77776c : 0xfbfaf6,
+    roughness: is2126 ? 0.85 : 0.42,
+    metalness: is2126 ? 0.2 : 0.08,
     side: THREE.DoubleSide,
-    depthWrite: false,
   })
 
-  // 1. Sky dome visible above the 9m skylight & through the glass canopy
-  const skyGeo = new THREE.SphereGeometry(95, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.52)
-  const skyMat = new THREE.MeshBasicMaterial({
-    map: createSkyTexture(era),
-    side: THREE.BackSide,
-    depthWrite: false,
+  const shellMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x4c4f47 : 0xe9e7e1,
+    roughness: 0.9,
+    metalness: 0,
+    side: THREE.DoubleSide,
   })
-  const skyMesh = new THREE.Mesh(skyGeo, skyMat)
-  skyMesh.position.y = 4
-  group.add(skyMesh)
 
-  // 2. Twin Fermat Spiral Steel Ribs (18 clockwise + 18 counter-clockwise = 36 main ribs)
-  // Fermat spiral relation: r^2 grows linearly with angle => theta(r) = sweep * ((r^2 - r0^2)/(r1^2 - r0^2))
-  const armCount = 18
-  const spiralSweep = Math.PI * 0.68 // Sweeping twist from 9m skylight to outer perimeter
-  const r0 = SKYLIGHT_RADIUS
-  const r1 = ATRIUM_RADIUS + 0.8
-  const r0Sq = r0 * r0
-  const r1Sq = r1 * r1
+  const whiteMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x6e6d63 : 0xf6f5f1,
+    roughness: is2126 ? 0.88 : 0.35,
+    metalness: 0.05,
+  })
 
-  for (const dir of [-1, 1]) {
-    for (let i = 0; i < armCount; i++) {
-      const baseAngle = (i / armCount) * Math.PI * 2
-      const pts: THREE.Vector3[] = []
-      const steps = 22
-      for (let s = 0; s <= steps; s++) {
-        const u = s / steps
-        // Uniform in r, Fermat quadratic angle progression
-        const r = r0 + (r1 - r0) * u
-        const fermatT = (r * r - r0Sq) / (r1Sq - r0Sq)
-        const angle = baseAngle + dir * spiralSweep * Math.pow(fermatT, 0.78)
-        const y = domeHeightAt(r)
-        pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r))
-      }
-      const curve = new THREE.CatmullRomCurve3(pts)
-      const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.16, 7, false)
-      const rib = new THREE.Mesh(tubeGeo, ribMat)
-      group.add(rib)
-    }
-  }
-
-  // 3. Concentric Structural Ring Purlins
-  const ringRadii = [SKYLIGHT_RADIUS, 7.6, 11.4, 15.6, 20.2, ATRIUM_RADIUS + 0.4]
-  for (let idx = 0; idx < ringRadii.length; idx++) {
-    const r = ringRadii[idx]
-    const y = domeHeightAt(r)
-    const tubeR = idx === 0 ? 0.36 : idx === ringRadii.length - 1 ? 0.48 : 0.13
-    const torus = new THREE.Mesh(new THREE.TorusGeometry(r, tubeR, 10, 64), ringMat)
-    torus.rotation.x = Math.PI / 2
-    torus.position.y = y
-    group.add(torus)
-  }
-
-  // 4. Sculptural 9-meter Skylight Oculus Frame & Halo LED Ring
-  const oculusCollar = new THREE.Mesh(
-    new THREE.CylinderGeometry(SKYLIGHT_RADIUS + 0.15, SKYLIGHT_RADIUS + 0.35, 0.85, 48, 1, true),
-    ringMat
+  // 1. Sky dome (visible only through the oculus in 2026; through broken shell in 2126)
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(140, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    new THREE.MeshBasicMaterial({ map: createSkyTexture(era), side: THREE.BackSide, depthWrite: false, fog: false })
   )
-  oculusCollar.position.y = DOME_TOP_Y + 0.25
-  group.add(oculusCollar)
+  sky.position.y = DOME_TOP_Y - 2
+  sky.renderOrder = -1
+  group.add(sky)
 
-  // Glowing warm architectural halo LED inside the 9m skylight ring (bright in 2026, dim/broken in 2126)
-  const haloMat = new THREE.MeshBasicMaterial({
-    color: is2126 ? 0x6b7d65 : 0xfff4dd,
-    transparent: is2126,
-    opacity: is2126 ? 0.25 : 1.0,
+  // 2. Futian CBD skyline around the sunken plaza (seen when gazing up through the eye)
+  const towerMat = new THREE.MeshStandardMaterial({
+    color: is2126 ? 0x5d6b62 : 0x8fa6ba,
+    roughness: is2126 ? 0.9 : 0.18,
+    metalness: is2126 ? 0.1 : 0.75,
+    fog: false,
   })
-  const haloRing = new THREE.Mesh(new THREE.TorusGeometry(SKYLIGHT_RADIUS - 0.12, 0.08, 8, 64), haloMat)
-  haloRing.rotation.x = Math.PI / 2
-  haloRing.position.y = DOME_TOP_Y - 0.12
-  group.add(haloRing)
-
-  // 5. Translucent Glass Canopy Shell (ring segments between ribs; some panes missing in 2126)
-  const radialBands = 5
-  const angularSegs = 36
-  for (let b = 0; b < radialBands; b++) {
-    const ra = ringRadii[b]
-    const rb = ringRadii[b + 1]
-    const ya = domeHeightAt(ra) + 0.16
-    const yb = domeHeightAt(rb) + 0.16
-    const dTheta = (Math.PI * 2) / angularSegs
-
-    for (let a = 0; a < angularSegs; a++) {
-      // In 2126, ~35% of skylight glass panes have shattered away to let rain & sun pour in
-      if (is2126 && rand() < 0.35) continue
-      const th0 = a * dTheta
-      const th1 = (a + 1) * dTheta
-      const pos = new Float32Array([
-        Math.cos(th0) * ra, ya, Math.sin(th0) * ra,
-        Math.cos(th1) * ra, ya, Math.sin(th1) * ra,
-        Math.cos(th1) * rb, yb, Math.sin(th1) * rb,
-        Math.cos(th0) * rb, yb, Math.sin(th0) * rb,
-      ])
-      const geo = new THREE.BufferGeometry()
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-      geo.setIndex([0, 1, 2, 0, 2, 3])
-      geo.computeVertexNormals()
-      const pane = new THREE.Mesh(geo, glassMat)
-      group.add(pane)
+  const towers: [number, number, number, number][] = [
+    // angle, distance, height, width
+    [0.4, 70, 190, 18], // Ping An–like supertall
+    [1.3, 55, 110, 16],
+    [2.1, 62, 140, 20],
+    [2.9, 48, 85, 22],
+    [3.6, 66, 125, 17],
+    [4.3, 52, 95, 24],
+    [5.0, 72, 160, 19],
+    [5.7, 58, 105, 21],
+  ]
+  for (const [a, d, h, w] of towers) {
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), towerMat)
+    tower.position.set(Math.cos(a) * d, DOME_TOP_Y + h / 2 - 1, Math.sin(a) * d)
+    tower.rotation.y = a
+    group.add(tower)
+    if (is2126) {
+      // Vegetated crowns on the century-old towers
+      const crown = new THREE.Mesh(
+        new THREE.SphereGeometry(w * 0.7, 8, 6),
+        new THREE.MeshStandardMaterial({ color: 0x3f6b3a, roughness: 0.9, fog: false })
+      )
+      crown.position.set(tower.position.x, DOME_TOP_Y + h - 1, tower.position.z)
+      crown.scale.y = 0.45
+      group.add(crown)
     }
   }
 
-  // 6. 8 Sculptural Y-shaped Megacolumns around the outer atrium ring (column-free center!)
+  // 3. Opaque ceiling shell (segmented so 2126 can lose panels to decay)
+  const r0 = SKYLIGHT_RADIUS
+  const r1 = ATRIUM_RADIUS + 0.6
+  {
+    const pos: number[] = []
+    const idx: number[] = []
+    const bands = 28
+    const segs = 96
+    const shellLift = 0.04
+    for (let b = 0; b < bands; b++) {
+      const ra = r0 + ((r1 - r0) * b) / bands
+      const rb = r0 + ((r1 - r0) * (b + 1)) / bands
+      const ya = domeHeightAt(ra) + shellLift
+      const yb = domeHeightAt(rb) + shellLift
+      for (let s = 0; s < segs; s++) {
+        if (is2126 && b < 18 && rand() < 0.16) continue
+        const t0 = (s / segs) * Math.PI * 2
+        const t1 = ((s + 1) / segs) * Math.PI * 2
+        const v = pos.length / 3
+        pos.push(
+          Math.cos(t0) * ra, ya, Math.sin(t0) * ra,
+          Math.cos(t1) * ra, ya, Math.sin(t1) * ra,
+          Math.cos(t1) * rb, yb, Math.sin(t1) * rb,
+          Math.cos(t0) * rb, yb, Math.sin(t0) * rb
+        )
+        idx.push(v, v + 1, v + 2, v, v + 2, v + 3)
+      }
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    geo.setIndex(idx)
+    geo.computeVertexNormals()
+    const shell = new THREE.Mesh(geo, shellMat)
+    shell.castShadow = true
+    shell.receiveShadow = true
+    group.add(shell)
+  }
+
+  // 4. Dense Fermat-spiral louver fins (two opposing families -> diamond lattice)
+  {
+    const pos: number[] = []
+    const idx: number[] = []
+    const arms = is2126 ? 64 : 72
+    const steps = 64
+    const sweep = Math.PI * 0.95
+    for (const dir of [-1, 1]) {
+      for (let i = 0; i < arms; i++) {
+        if (is2126 && rand() < 0.22) continue // fallen fins
+        const base = (i / arms) * Math.PI * 2
+        const pts: THREE.Vector3[] = []
+        // In 2126 some fins hang broken partway along their length
+        const endU = is2126 && rand() < 0.3 ? 0.35 + rand() * 0.5 : 1
+        for (let s = 0; s <= steps; s++) {
+          const u = (s / steps) * endU
+          const r = r0 + (r1 - r0) * u
+          // Fermat spiral: angle grows with r² so lines tighten toward the eye
+          const f = (r * r - r0 * r0) / (r1 * r1 - r0 * r0)
+          const a = base + dir * sweep * Math.sqrt(f)
+          pts.push(new THREE.Vector3(Math.cos(a) * r, domeHeightAt(r) - 0.02, Math.sin(a) * r))
+        }
+        // Fins are shallower at the eye and deeper at the perimeter
+        pushRibbon(pos, idx, pts, (k) => 0.22 + 0.48 * (k / steps))
+      }
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    geo.setIndex(idx)
+    geo.computeVertexNormals()
+    const fins = new THREE.Mesh(geo, finMat)
+    fins.castShadow = true
+    fins.receiveShadow = true
+    group.add(fins)
+  }
+
+  // 5. Concentric ring beams that the fins frame into
+  for (const r of [7.5, 12, 17.5, ATRIUM_RADIUS + 0.2]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.12, 6, 128), whiteMat)
+    ring.rotation.x = Math.PI / 2
+    ring.position.y = domeHeightAt(r) - 0.62
+    group.add(ring)
+  }
+
+  // 6. The 9m oculus: white throat, glazed cap with mullions, LED halo
+  const throat = new THREE.Mesh(
+    new THREE.CylinderGeometry(SKYLIGHT_RADIUS, SKYLIGHT_RADIUS, 1.6, 64, 1, true),
+    new THREE.MeshStandardMaterial({ color: is2126 ? 0x5a5a50 : 0xffffff, roughness: 0.6, side: THREE.DoubleSide })
+  )
+  throat.position.y = DOME_TOP_Y + 0.8
+  throat.castShadow = true
+  group.add(throat)
+
+  const oculusLip = new THREE.Mesh(new THREE.TorusGeometry(SKYLIGHT_RADIUS, 0.18, 10, 96), whiteMat)
+  oculusLip.rotation.x = Math.PI / 2
+  oculusLip.position.y = DOME_TOP_Y
+  group.add(oculusLip)
+
+  if (!is2126) {
+    const capGlass = new THREE.Mesh(
+      new THREE.CircleGeometry(SKYLIGHT_RADIUS, 64),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xeaf6ff,
+        roughness: 0.05,
+        transmission: 0,
+        transparent: true,
+        opacity: 0.18,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    )
+    capGlass.rotation.x = -Math.PI / 2
+    capGlass.position.y = DOME_TOP_Y + 1.6
+    group.add(capGlass)
+  }
+
+  // Radial mullions + inner ring of the glazed cap (partly collapsed in 2126)
+  const mullionMat = new THREE.MeshStandardMaterial({ color: is2126 ? 0x3f3f38 : 0xdfe3e6, roughness: 0.4, metalness: 0.6 })
+  for (let i = 0; i < 16; i++) {
+    if (is2126 && rand() < 0.35) continue
+    const a = (i / 16) * Math.PI
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(SKYLIGHT_RADIUS * 2, 0.08, 0.1), mullionMat)
+    bar.position.y = DOME_TOP_Y + 1.6
+    bar.rotation.y = a
+    bar.castShadow = true
+    group.add(bar)
+  }
+  for (const rr of [SKYLIGHT_RADIUS * 0.4, SKYLIGHT_RADIUS * 0.75]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.06, 6, 64), mullionMat)
+    ring.rotation.x = Math.PI / 2
+    ring.position.y = DOME_TOP_Y + 1.6
+    ring.castShadow = true
+    group.add(ring)
+  }
+
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(SKYLIGHT_RADIUS - 0.05, 0.06, 8, 96),
+    new THREE.MeshBasicMaterial({ color: is2126 ? 0x4a5245 : 0xfff6e6 })
+  )
+  halo.rotation.x = Math.PI / 2
+  halo.position.y = DOME_TOP_Y - 0.15
+  group.add(halo)
+
+  // 7. Sculpted white trumpet columns flaring into the ceiling at the atrium perimeter
   const colCount = 8
-  const colRadius = ATRIUM_RADIUS - 1.4
-  const colTopY = domeHeightAt(colRadius)
+  const colR = ATRIUM_RADIUS - 1.6
+  const ceilAtCol = domeHeightAt(colR) - 0.3
+  const profile: THREE.Vector2[] = []
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20
+    const y = t * ceilAtCol
+    // Slim shaft, then an elegant trumpet flare in the top third
+    const flare = Math.pow(Math.max(0, (t - 0.55) / 0.45), 2.4)
+    profile.push(new THREE.Vector2(0.62 + flare * 2.6, y))
+  }
+  const colGeo = new THREE.LatheGeometry(profile, 40)
   for (let i = 0; i < colCount; i++) {
-    const angle = ((i + 0.5) / colCount) * Math.PI * 2
-    const cx = Math.cos(angle) * colRadius
-    const cz = Math.sin(angle) * colRadius
-
-    // Lower flared trunk
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 4.2, 16), ringMat)
-    trunk.position.set(cx, 2.1, cz)
-    group.add(trunk)
-
-    // Two Y-branches reaching up to the dome perimeter ring
-    for (const side of [-1, 1]) {
-      const branchAngle = angle + side * 0.13
-      const bx = Math.cos(branchAngle) * (colRadius + 0.5)
-      const bz = Math.sin(branchAngle) * (colRadius + 0.5)
-      const start = new THREE.Vector3(cx, 3.8, cz)
-      const end = new THREE.Vector3(bx, colTopY, bz)
-      const mid = start.clone().lerp(end, 0.5)
-      const len = start.distanceTo(end)
-      const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, len, 12), ribMat)
-      branch.position.copy(mid)
-      branch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(start).normalize())
-      group.add(branch)
-    }
+    const a = ((i + 0.5) / colCount) * Math.PI * 2
+    const col = new THREE.Mesh(colGeo, whiteMat)
+    col.position.set(Math.cos(a) * colR, 0, Math.sin(a) * colR)
+    col.castShadow = true
+    col.receiveShadow = true
+    group.add(col)
   }
 
-  // 7. Volumetric Sunbeam Shaft pouring down through the 9-meter Skylight
-  const beamGeo = new THREE.CylinderGeometry(SKYLIGHT_RADIUS * 0.92, SKYLIGHT_RADIUS * 2.15, 22.5, 32, 1, true)
+  // 8. Soft volumetric shaft aligned with the sun through the oculus
+  const sunDir = new THREE.Vector3(SUN_POS.x, SUN_POS.y, SUN_POS.z).normalize()
+  const beamLen = 24
+  const beamGeo = new THREE.CylinderGeometry(SKYLIGHT_RADIUS * 0.95, SKYLIGHT_RADIUS * 1.15, beamLen, 48, 1, true)
   const beamMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -195,8 +290,8 @@ export function buildFermatDome(era: '2026' | '2126'): DomeBuildResult {
     side: THREE.DoubleSide,
     uniforms: {
       uTime: { value: 0 },
-      uColor: { value: new THREE.Color(is2126 ? 0xc8e4a8 : 0xffe4b8) },
-      uIntensity: { value: is2126 ? 0.12 : 0.085 },
+      uColor: { value: new THREE.Color(is2126 ? 0xcfe8b0 : 0xfff1d6) },
+      uIntensity: { value: is2126 ? 0.16 : 0.07 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -218,19 +313,18 @@ export function buildFermatDome(era: '2026' | '2126'): DomeBuildResult {
       varying vec3 vNormal;
       varying vec3 vViewPos;
       void main() {
-        float fresnel = pow(abs(dot(normalize(vNormal), normalize(vViewPos))), 1.35);
-        float verticalFade = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
-        float rays = 0.75 + 0.25 * sin(vUv.x * 37.699 + uTime * 0.25) * cos(vUv.x * 18.849 - uTime * 0.18);
-        float alpha = fresnel * verticalFade * rays * uIntensity;
-        gl_FragColor = vec4(uColor, alpha);
+        float facing = pow(abs(dot(normalize(vNormal), normalize(vViewPos))), 1.6);
+        float fade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.85, vUv.y);
+        float motes = 0.85 + 0.15 * sin(vUv.x * 50.0 + uTime * 0.3);
+        gl_FragColor = vec4(uColor, facing * fade * motes * uIntensity);
       }
     `,
   })
-  const beamMesh = new THREE.Mesh(beamGeo, beamMat)
-  beamMesh.position.set(1.2, 5.6, -1.6)
-  beamMesh.rotation.z = -0.14
-  beamMesh.rotation.x = 0.1
-  group.add(beamMesh)
+  const beam = new THREE.Mesh(beamGeo, beamMat)
+  const top = new THREE.Vector3(0, DOME_TOP_Y + 1.2, 0)
+  beam.position.copy(top).addScaledVector(sunDir, -beamLen / 2)
+  beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), sunDir)
+  group.add(beam)
 
   return {
     group,
